@@ -1,6 +1,5 @@
 import { getWebInstrumentations, initializeFaro, TransportItemType } from '@grafana/faro-web-sdk'
-import type { Faro, TransportItem } from '@grafana/faro-core'
-import type { UserActionInternalInterface } from '@grafana/faro-core/dist/bundle/types/api/userActions/types'
+import type { Faro, TransportItem, UserActionInternalInterface } from '@grafana/faro-core'
 import { getDefaultOTELInstrumentations, TracingInstrumentation } from '@grafana/faro-web-tracing'
 import { getAppConfigField } from '@/utils/appConfig'
 
