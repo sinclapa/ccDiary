@@ -117,7 +117,13 @@ namespace ccDiaryApi.Services
             }
         }
 
-        private static async Task<string> AcquireTokenAsync(string tenantId, string clientId, string clientSecret)
+        /// <summary>Acquires an app-only Graph token with the application's client credentials.</summary>
+        /// <param name="tenantId">The tenant to authenticate against.</param>
+        /// <param name="clientId">The application's client id.</param>
+        /// <param name="clientSecret">The application's client secret.</param>
+        /// <returns>The access token.</returns>
+        /// <remarks>Virtual so a test can supply a token without calling Entra.</remarks>
+        protected virtual async Task<string> AcquireTokenAsync(string tenantId, string clientId, string clientSecret)
         {
             var app = ConfidentialClientApplicationBuilder
                 .Create(clientId)

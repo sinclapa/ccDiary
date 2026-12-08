@@ -103,6 +103,18 @@ namespace ccDiaryApiTest.v1
             Assert.IsTrue(html.Contains("href=\"https://example.com/redeem?a=1&amp;b=2\"", StringComparison.Ordinal));
         }
 
+        [TestMethod]
+        [DataRow("alice@example.com", "a***@example.com", DisplayName = "address")]
+        [DataRow("", "***", DisplayName = "empty")]
+        [DataRow("   ", "***", DisplayName = "blank")]
+        [DataRow("no-at-sign", "***", DisplayName = "no at sign")]
+        [DataRow("@example.com", "***", DisplayName = "no local part")]
+        [DataRow("alice@", "***", DisplayName = "no domain")]
+        public void MaskEmail_ShowsOnlyTheFirstCharacterAndTheDomain(string email, string expected)
+        {
+            Assert.AreEqual(expected, EmailService.MaskEmail(email));
+        }
+
         private static IConfiguration BuildConfig(
             string? host = "127.0.0.1",
             string? port = "62999",
