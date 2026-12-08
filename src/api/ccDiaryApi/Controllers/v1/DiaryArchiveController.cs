@@ -90,7 +90,17 @@ namespace ccDiaryApi.Controllers.v1
                 }
             }
 
-            var diary = await _diaryArchiveService.ImportAsync(diaryArchive);
+            DiaryDto diary;
+            try
+            {
+                diary = await _diaryArchiveService.ImportAsync(diaryArchive);
+            }
+            catch (InvalidOperationException ex)
+            {
+                // An archive entry whose id already belongs to another diary.
+                return BadRequest(ex.Message);
+            }
+
             _logger.LogInformation(
                 "Import succeeded. DiaryId={DiaryId} EntryCount={EntryCount}",
                 SanitizeForLog(diary.DiaryId),

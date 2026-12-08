@@ -59,6 +59,11 @@ namespace ccDiaryApi.Services
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The id is always assigned here. An entry id is looked up across every partition and
+        /// keys the shared spill blob, so a supplied id naming another diary's entry would
+        /// duplicate it, and could overwrite or delete that entry's spilled content.
+        /// </remarks>
         public async Task<DiaryEntryDto> CreateDiaryEntryAsync(DiaryEntryDto diaryEntry)
         {
             if (diaryEntry.Date == null || diaryEntry.Date == DateTime.MinValue)
@@ -66,7 +71,7 @@ namespace ccDiaryApi.Services
                 throw new ArgumentException($"Date has to be not null and greater than {DateTime.MinValue}.");
             }
 
-            diaryEntry.DiaryEntryId ??= Guid.NewGuid();
+            diaryEntry.DiaryEntryId = Guid.NewGuid();
             await WriteAsync(diaryEntry, previousImageCount: 0);
             return diaryEntry;
         }
@@ -85,6 +90,16 @@ namespace ccDiaryApi.Services
             // moves the date has to land at a new key. Both keys share a partition, so
             // the write and the delete go in one transaction and cannot half-apply.
             var existing = await FindLocatorAsync(diaryEntry.DiaryEntryId.Value);
+
+            // An entry never moves between diaries. Writing an existing id into another
+            // partition would leave two rows sharing one id and one spill blob, so the caller's
+            // authorization on the target diary would reach the source diary's entry.
+            if (existing != null && existing.Value.PartitionKey != Partition(diaryEntry.DiaryId))
+            {
+                throw new InvalidOperationException(
+                    $"Diary entry {diaryEntry.DiaryEntryId} belongs to another diary.");
+            }
+
             var newRowKey = StorageKeys.EntryRowKey(diaryEntry.Date, diaryEntry.DiaryEntryId.Value);
 
             if (existing != null && existing.Value.RowKey != newRowKey)

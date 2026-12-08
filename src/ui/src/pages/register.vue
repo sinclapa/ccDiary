@@ -8,12 +8,14 @@
           <v-text-field
             v-model="displayName"
             label="Display Name"
+            maxlength="100"
             required
             :rules="[v => !!v || 'Name is required']"
           />
           <v-text-field
             v-model="email"
             label="Email"
+            maxlength="254"
             required
             :rules="[v => !!v || 'Email is required', v => /.+@.+/.test(v) || 'Must be a valid email']"
             type="email"

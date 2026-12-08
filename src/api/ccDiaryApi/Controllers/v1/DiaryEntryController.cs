@@ -162,7 +162,18 @@ namespace ccDiaryApi.Controllers.v1
                 }
             }
 
-            var retDiaryEntry = await _diaryEntryService.UpdateDiaryEntryAsync(diaryEntry);
+            // The ownership check above is on the diary the body names; the service refuses an
+            // entry that already lives in a different one, so together they cover the stored entry.
+            DiaryEntryDto retDiaryEntry;
+            try
+            {
+                retDiaryEntry = await _diaryEntryService.UpdateDiaryEntryAsync(diaryEntry);
+            }
+            catch (InvalidOperationException ex)
+            {
+                return BadRequest(ex.Message);
+            }
+
             _logger.LogInformation(
                 "Diary entry updated. DiaryEntryId={DiaryEntryId} DiaryId={DiaryId}",
                 SanitizeForLog(retDiaryEntry.DiaryEntryId),

@@ -385,6 +385,25 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
+        public async Task Update_OfAnEntryInAnotherDiary_ReturnsBadRequest()
+        {
+            // The caller owns the diary the body names, but the entry id belongs to another
+            // diary; the service refuses to move it, and that is the caller's error.
+            var diaryEntry = new DiaryEntryDto { DiaryEntryId = Guid.NewGuid(), DiaryId = Guid.NewGuid(), Date = DateTime.UtcNow, Location = "L", Entry = "E" };
+            var diaryEntryServiceMock = new Mock<IDiaryEntryService>();
+            diaryEntryServiceMock.Setup(x => x.UpdateDiaryEntryAsync(It.IsAny<DiaryEntryDto>()))
+                .ThrowsAsync(new InvalidOperationException("belongs to another diary"));
+            var diaryServiceMock = new Mock<IDiaryService>();
+            diaryServiceMock.Setup(x => x.GetDiaryAsync(diaryEntry.DiaryId))
+                .ReturnsAsync(new DiaryDto { Title = "T", Author = "A", OwnerId = "owner-oid" });
+
+            var controller = CreateController(diaryEntryServiceMock.Object, diaryServiceMock.Object, oid: "owner-oid");
+            var response = await controller.Update(diaryEntry);
+
+            Assert.IsInstanceOfType(response.Result, typeof(BadRequestObjectResult));
+        }
+
+        [TestMethod]
         public async Task Update_AsAdmin_ReturnsOk()
         {
             var diaryEntry = new DiaryEntryDto { DiaryEntryId = Guid.NewGuid(), DiaryId = Guid.NewGuid(), Date = DateTime.UtcNow, Location = "L", Entry = "E" };

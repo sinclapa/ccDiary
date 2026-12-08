@@ -4,8 +4,10 @@
 
 namespace ccDiaryApi.Services
 {
+    using System.Net;
     using ccDiaryApi.Data.Model;
     using ccDiaryApi.Data.Storage;
+    using global::Azure;
     using global::Azure.Data.Tables;
     using Microsoft.Extensions.Configuration;
 
@@ -60,6 +62,15 @@ namespace ccDiaryApi.Services
 
             var approved = await FindApprovedRequestAsync(email);
             if (approved == null)
+            {
+                return null;
+            }
+
+            // An approval admits one account. The address comes from a token claim that is not a
+            // stable identifier, so without this any further account presenting the same address
+            // would be granted the role as well. Accounts made before claims were recorded have
+            // no claim row, so they are checked for directly.
+            if (await EmailHasUserAsync(email) || !await TryClaimEmailAsync(email, oid))
             {
                 return null;
             }
@@ -137,6 +148,53 @@ namespace ccDiaryApi.Services
                     $"PartitionKey eq {StorageKeys.RequestPartition} and Status eq {RequestStatus.Approved.ToStoredValue()} and Email eq {email}"));
 
             return rows.Count == 0 ? null : TableJson.FromEntity<AccessRequestDto>(rows[0]);
+        }
+
+        private async Task<bool> EmailHasUserAsync(string email)
+        {
+            var rows = await TableJson.QueryAsync(
+                _tables.AppUsers,
+                TableClient.CreateQueryFilter(
+                    $"PartitionKey eq {StorageKeys.UserPartition} and Email eq {email}"),
+                RoleColumn);
+
+            return rows.Count > 0;
+        }
+
+        /// <summary>
+        /// Claims an address for one account, atomically.
+        /// </summary>
+        /// <param name="email">The address being admitted.</param>
+        /// <param name="oid">The account claiming it.</param>
+        /// <returns>True when this account holds the claim.</returns>
+        /// <remarks>
+        /// The user row is keyed by oid, so two first sign-ins with different oids would never
+        /// collide there, and a check-then-write leaves a gap between them. The claim row is
+        /// keyed by the address and only ever inserted: storage accepts the first insert of a key
+        /// and refuses every later one, so exactly one account wins however requests interleave.
+        /// </remarks>
+        private async Task<bool> TryClaimEmailAsync(string email, string oid)
+        {
+            var key = StorageKeys.EmailClaimKey(email);
+            var claim = new TableEntity(StorageKeys.EmailClaimPartition, key)
+            {
+                { "Oid", oid },
+                { "ClaimedAt", DateTime.UtcNow },
+                { TableJson.SchemaVersionColumn, TableJson.CurrentSchemaVersion },
+            };
+
+            try
+            {
+                await _tables.AppUsers.AddEntityAsync(claim);
+                return true;
+            }
+            catch (RequestFailedException ex) when (ex.Status == (int)HttpStatusCode.Conflict)
+            {
+                // Already claimed. It is still this account's when the claim is its own: a retry
+                // after the user row itself failed to write.
+                var existing = await TableJson.GetIfExistsAsync(_tables.AppUsers, StorageKeys.EmailClaimPartition, key);
+                return string.Equals(existing?.GetString("Oid"), oid, StringComparison.Ordinal);
+            }
         }
 
         private async Task UpsertAsync(AppUserDto user)

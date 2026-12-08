@@ -163,6 +163,18 @@ namespace ccDiaryApiTest.v1
             Assert.IsInstanceOfType(result.Result, typeof(OkObjectResult));
         }
 
+        [TestMethod]
+        public async Task Import_WithAnEntryBelongingToAnotherDiary_ReturnsBadRequest()
+        {
+            var archive = NewArchive();
+            _archiveService.Setup(x => x.ImportAsync(archive))
+                .ThrowsAsync(new InvalidOperationException("belongs to another diary"));
+
+            var result = await CreateControllerWithAnonymousUser().Import(MockEnvironment("local"), Authorizer(false), archive);
+
+            Assert.IsInstanceOfType(result.Result, typeof(BadRequestObjectResult));
+        }
+
         private static IAuthorizationService Authorizer(bool allow)
         {
             var authorization = new Mock<IAuthorizationService>();

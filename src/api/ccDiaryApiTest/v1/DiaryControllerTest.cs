@@ -310,6 +310,27 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
+        [DataRow("someone-else", DisplayName = "reassigned")]
+        [DataRow(null, DisplayName = "cleared")]
+        public async Task Update_AsOwner_KeepsTheStoredOwner(string? ownerInBody)
+        {
+            // Arrange
+            var diaryId = Guid.NewGuid();
+            _diaryService.Setup(x => x.GetDiaryAsync(diaryId))
+                .ReturnsAsync(new DiaryDto { DiaryId = diaryId, Author = "Owner", Title = "Owner's Diary", OwnerId = "owner-oid" });
+            _diaryService.Setup(x => x.UpdateAsync(It.IsAny<DiaryDto>())).ReturnsAsync((DiaryDto d) => d);
+            var controller = CreateController(oid: "owner-oid");
+
+            // Act
+            var response = await controller.Update(
+                new DiaryDto { DiaryId = diaryId, Author = "Owner", Title = "Renamed", OwnerId = ownerInBody });
+
+            // Assert
+            Assert.IsInstanceOfType(response.Result, typeof(OkObjectResult));
+            _diaryService.Verify(x => x.UpdateAsync(It.Is<DiaryDto>(d => d.OwnerId == "owner-oid" && d.Title == "Renamed")), Times.Once);
+        }
+
+        [TestMethod]
         public async Task Update_AsNonOwner_ReturnsForbid()
         {
             // Arrange

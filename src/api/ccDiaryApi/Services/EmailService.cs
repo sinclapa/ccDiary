@@ -4,6 +4,7 @@
 
 namespace ccDiaryApi.Services
 {
+    using System.Net;
     using MailKit.Net.Smtp;
     using MailKit.Security;
     using MimeKit;
@@ -56,7 +57,7 @@ namespace ccDiaryApi.Services
             _logger.LogInformation("Invitation email sent to {MaskedEmail}", MaskEmail(toEmail));
         }
 
-        private static string MaskEmail(string email)
+        internal static string MaskEmail(string email)
         {
             if (string.IsNullOrWhiteSpace(email))
             {
@@ -75,8 +76,18 @@ namespace ccDiaryApi.Services
             return $"{visiblePrefix}***{domain}";
         }
 
-        private static string BuildHtml(string displayName, string inviteRedeemUrl, int year)
+        /// <summary>Builds the invitation's HTML body.</summary>
+        /// <param name="displayName">The invitee's name, as they gave it.</param>
+        /// <param name="inviteRedeemUrl">The Entra redemption link.</param>
+        /// <param name="year">The year for the copyright line.</param>
+        /// <returns>The HTML.</returns>
+        internal static string BuildHtml(string displayName, string inviteRedeemUrl, int year)
         {
+            // The display name comes from an anonymous access request, so it is encoded: raw,
+            // it would let a requester put their own markup and links in a message the app sends.
+            displayName = WebUtility.HtmlEncode(displayName);
+            inviteRedeemUrl = WebUtility.HtmlEncode(inviteRedeemUrl);
+
             return $"""
                 <!DOCTYPE html>
                 <html lang="en">

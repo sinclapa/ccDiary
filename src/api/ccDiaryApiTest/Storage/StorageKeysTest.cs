@@ -125,6 +125,26 @@ namespace ccDiaryApiTest.Storage
         }
 
         [TestMethod]
+        public void EmailClaimKey_IsOneKeyPerAddress_WhateverItsCaseOrSurroundingSpace()
+        {
+            // Two spellings of one address must collide, or each could be claimed separately.
+            Assert.AreEqual(
+                StorageKeys.EmailClaimKey("Alice@Example.com"),
+                StorageKeys.EmailClaimKey("  alice@example.COM "));
+            Assert.AreNotEqual(
+                StorageKeys.EmailClaimKey("alice@example.com"),
+                StorageKeys.EmailClaimKey("bob@example.com"));
+        }
+
+        [TestMethod]
+        public void EmailClaimKey_ProducesALegalRowKey_EvenForAddressesWithIllegalCharacters()
+        {
+            // An address's local part may legally hold / # ? and more.
+            Assert.IsTrue(UpperHex32().IsMatch(StorageKeys.EmailClaimKey("a/b#c?d@example.com")));
+            Assert.IsTrue(UpperHex32().IsMatch(StorageKeys.EmailClaimKey(null!)));
+        }
+
+        [TestMethod]
         public void GeocodeKey_HandlesEmptyInput()
         {
             Assert.AreEqual(32, StorageKeys.GeocodeKey(string.Empty).Length);

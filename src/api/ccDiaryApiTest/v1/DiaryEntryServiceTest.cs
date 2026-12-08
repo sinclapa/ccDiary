@@ -157,6 +157,54 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
+        public async Task CreateDiaryEntry_AssignsItsOwnId_IgnoringASuppliedOne()
+        {
+            // A supplied id could name another diary's entry: ids are looked up across every
+            // partition and key the shared spill blob, so create never honours one.
+            var victim = await CreateAsync(Guid.NewGuid(), new DateTime(1916, 7, 1, 0, 0, 0, DateTimeKind.Utc), "original");
+
+            var created = await _service.CreateDiaryEntryAsync(new DiaryEntryDto
+            {
+                DiaryEntryId = victim.DiaryEntryId,
+                DiaryId = Guid.NewGuid(),
+                Date = victim.Date,
+                Location = "L",
+                Entry = "impostor",
+            });
+
+            Assert.AreNotEqual(victim.DiaryEntryId, created.DiaryEntryId);
+            var fetched = await _service.GetDiaryEntryAsync(victim.DiaryEntryId!.Value);
+            Assert.IsNotNull(fetched);
+            Assert.AreEqual(victim.DiaryId, fetched.DiaryId);
+            Assert.AreEqual("original", fetched.Entry);
+        }
+
+        [TestMethod]
+        [DataRow(false, DisplayName = "same date")]
+        [DataRow(true, DisplayName = "moved date")]
+        public async Task UpdateDiaryEntry_RefusesAnEntryThatLivesInAnotherDiary(bool moveDate)
+        {
+            var victimDiary = Guid.NewGuid();
+            var victim = await CreateAsync(victimDiary, new DateTime(1916, 7, 1, 0, 0, 0, DateTimeKind.Utc), "original");
+
+            var hijack = new DiaryEntryDto
+            {
+                DiaryEntryId = victim.DiaryEntryId,
+                DiaryId = Guid.NewGuid(),
+                Date = moveDate ? victim.Date!.Value.AddYears(1) : victim.Date,
+                Location = "L",
+                Entry = "impostor",
+            };
+
+            await Assert.ThrowsExceptionAsync<InvalidOperationException>(() => _service.UpdateDiaryEntryAsync(hijack));
+
+            var entries = await _service.GetDiaryEntriesAsync(victimDiary);
+            Assert.AreEqual(1, entries.Count);
+            Assert.AreEqual("original", entries[0].Entry);
+            Assert.AreEqual(0, (await _service.GetDiaryEntriesAsync(hijack.DiaryId)).Count);
+        }
+
+        [TestMethod]
         public async Task RoundTripsAnImageThroughBlobStorage()
         {
             // Images exceed what a table row can hold, so they live in blobs — but the

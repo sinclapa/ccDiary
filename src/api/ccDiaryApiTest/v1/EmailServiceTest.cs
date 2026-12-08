@@ -88,6 +88,33 @@ namespace ccDiaryApiTest.v1
             Assert.IsTrue(threw, "Expected a connection failure when sending to an unreachable SMTP host.");
         }
 
+        [TestMethod]
+        public void BuildHtml_EncodesTheRequestersDisplayName()
+        {
+            // The name comes from an anonymous access request; raw, it would let a requester
+            // place their own markup and links in an email the app sends.
+            const string hostile = "Bob</h1><a href=\"https://evil.example\">Verify your account</a><script>x()</script>";
+
+            var html = EmailService.BuildHtml(hostile, "https://example.com/redeem?a=1&b=2", 2026);
+
+            Assert.IsFalse(html.Contains("<a href=\"https://evil.example\"", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("<script>", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains("Welcome, Bob&lt;/h1&gt;&lt;a href=&quot;https://evil.example&quot;&gt;", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains("href=\"https://example.com/redeem?a=1&amp;b=2\"", StringComparison.Ordinal));
+        }
+
+        [TestMethod]
+        [DataRow("alice@example.com", "a***@example.com", DisplayName = "address")]
+        [DataRow("", "***", DisplayName = "empty")]
+        [DataRow("   ", "***", DisplayName = "blank")]
+        [DataRow("no-at-sign", "***", DisplayName = "no at sign")]
+        [DataRow("@example.com", "***", DisplayName = "no local part")]
+        [DataRow("alice@", "***", DisplayName = "no domain")]
+        public void MaskEmail_ShowsOnlyTheFirstCharacterAndTheDomain(string email, string expected)
+        {
+            Assert.AreEqual(expected, EmailService.MaskEmail(email));
+        }
+
         private static IConfiguration BuildConfig(
             string? host = "127.0.0.1",
             string? port = "62999",

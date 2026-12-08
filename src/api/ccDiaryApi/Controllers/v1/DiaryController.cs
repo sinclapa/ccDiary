@@ -81,6 +81,9 @@ namespace ccDiaryApi.Controllers.v1
                 {
                     return Forbid();
                 }
+
+                // Ownership is not the owner's to rewrite: only an admin can reassign a diary.
+                diary.OwnerId = existing.OwnerId;
             }
 
             var retDiary = await _diaryService.UpdateAsync(diary);
