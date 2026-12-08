@@ -64,6 +64,14 @@ namespace ccDiaryApi.Services
                 return null;
             }
 
+            // An approval admits one account. The address comes from a token claim that is not
+            // a stable identifier, so without this any further account presenting the same
+            // address would be granted the role as well.
+            if (await EmailHasUserAsync(email))
+            {
+                return null;
+            }
+
             var newUser = new AppUserDto
             {
                 UserId = Guid.NewGuid(),
@@ -137,6 +145,17 @@ namespace ccDiaryApi.Services
                     $"PartitionKey eq {StorageKeys.RequestPartition} and Status eq {RequestStatus.Approved.ToStoredValue()} and Email eq {email}"));
 
             return rows.Count == 0 ? null : TableJson.FromEntity<AccessRequestDto>(rows[0]);
+        }
+
+        private async Task<bool> EmailHasUserAsync(string email)
+        {
+            var rows = await TableJson.QueryAsync(
+                _tables.AppUsers,
+                TableClient.CreateQueryFilter(
+                    $"PartitionKey eq {StorageKeys.UserPartition} and Email eq {email}"),
+                RoleColumn);
+
+            return rows.Count > 0;
         }
 
         private async Task UpsertAsync(AppUserDto user)

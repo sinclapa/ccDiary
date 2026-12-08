@@ -150,6 +150,22 @@ namespace ccDiaryApiTest.v1
             Assert.IsNull(await service.GetOrCreateUserAsync("other-oid", "someone.else@test.com", "Other"));
         }
 
+        [TestMethod]
+        public async Task GetOrCreateUserAsync_AdmitsOnlyOneAccountPerApprovedAddress()
+        {
+            // The address is a token claim, not a stable identifier. Once an account has
+            // claimed the approval, another account presenting the same address gets no role.
+            await _fixture.SeedAccessRequestAsync("invited@test.com", RequestStatus.Approved);
+            var service = CreateService(CreateConfig());
+            Assert.IsNotNull(await service.GetOrCreateUserAsync("invited-oid", "invited@test.com", "Invited"));
+
+            var second = await service.GetOrCreateUserAsync("impostor-oid", "invited@test.com", "Impostor");
+
+            Assert.IsNull(second);
+            Assert.IsNull(await service.GetUserByOidAsync("impostor-oid"));
+            Assert.AreEqual(1, await CountUsersAsync());
+        }
+
         private static IConfiguration CreateConfig(string? objectId = null, string? email = null, string? displayName = null)
         {
             var data = new Dictionary<string, string?>();
