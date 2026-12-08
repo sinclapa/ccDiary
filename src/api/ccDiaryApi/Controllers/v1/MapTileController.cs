@@ -5,15 +5,18 @@
 namespace ccDiaryApi.Controllers.v1
 {
     using Asp.Versioning;
+    using ccDiaryApi.RateLimiting;
     using ccDiaryApi.Services;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using Microsoft.AspNetCore.RateLimiting;
     using Microsoft.Net.Http.Headers;
 
     [ApiController]
     [Route("api/v{version:apiVersion}/[controller]/[action]")]
     [ApiVersion("1.0")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.MapProxy)]
     public class MapTileController : ControllerBase
     {
         private readonly IMapTileService _mapTileService;

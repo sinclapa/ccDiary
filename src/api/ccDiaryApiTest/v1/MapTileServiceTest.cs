@@ -9,6 +9,7 @@ namespace ccDiaryApiTest.v1
     using System.Text.Json;
     using ccDiaryApi.Data.Model;
     using ccDiaryApi.Data.Storage;
+    using ccDiaryApi.RateLimiting;
     using ccDiaryApi.Services;
     using ccDiaryApiTest.Storage;
     using Microsoft.Extensions.Logging.Abstractions;
@@ -279,6 +280,42 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
+        public async Task GeocodeAsync_WhenTheThrottleRefuses_SkipsNominatimAndCachesNothing()
+        {
+            // Nominatim allows an application one request a second; past that, the call is not made.
+            var factory = MockHttpFactory(HttpStatusCode.OK, new[] { new { lat = "51.5074", lon = "-0.1278" } });
+            var service = CreateService(factory, upstreamThrottle: Throttle(admit: false));
+
+            var result = await service.GeocodeAsync("london");
+
+            Assert.IsNull(result);
+            factory.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+            Assert.AreEqual(0, await CountGeocodeRowsAsync());
+        }
+
+        [TestMethod]
+        public async Task GeocodeAsync_ACacheHit_NeedsNoTurnFromTheThrottle()
+        {
+            await _fixture.SeedAsync(new GeocodingCacheDto { Query = "london", Lat = 51.5, Lon = -0.1, CachedAt = DateTime.UtcNow });
+            var throttle = new Mock<IUpstreamThrottle>(MockBehavior.Strict);
+            var service = CreateService(upstreamThrottle: throttle.Object);
+
+            Assert.IsNotNull(await service.GeocodeAsync("london"));
+        }
+
+        [TestMethod]
+        public async Task GetRouteAsync_WhenTheThrottleRefuses_SkipsOsrm()
+        {
+            var factory = MockHttpFactory(HttpStatusCode.OK, new { code = "Ok" });
+            var service = CreateService(factory, upstreamThrottle: Throttle(admit: false));
+
+            var result = await service.GetRouteAsync(51.5, -0.1, 48.8, 2.3, "driving");
+
+            Assert.IsNull(result);
+            factory.Verify(f => f.CreateClient(It.IsAny<string>()), Times.Never);
+        }
+
+        [TestMethod]
         public async Task GetRouteAsync_ReturnsNull_ForInvalidProfile()
         {
             // Arrange
@@ -447,6 +484,13 @@ namespace ccDiaryApiTest.v1
         }
 
 #pragma warning disable SA1011
+        private static IUpstreamThrottle Throttle(bool admit)
+        {
+            var throttle = new Mock<IUpstreamThrottle>();
+            throttle.Setup(t => t.TryEnterAsync(It.IsAny<Upstream>(), It.IsAny<CancellationToken>())).ReturnsAsync(admit);
+            return throttle.Object;
+        }
+
         private static Mock<IHttpClientFactory> MockHttpFactory(HttpStatusCode status, byte[]? body = null, string? contentType = null)
 #pragma warning restore SA1011
         {
@@ -498,8 +542,12 @@ namespace ccDiaryApiTest.v1
         /// last-modified timestamp, which a test cannot backdate, so an expired entry is
         /// simulated by shortening the lifetime instead of ageing the data.
         /// </param>
+        /// <param name="upstreamThrottle">The upstream throttle; by default one that admits every call.</param>
         /// <returns>The service.</returns>
-        private MapTileService CreateService(Mock<IHttpClientFactory>? factoryMock = null, TimeSpan? cacheTtl = null)
+        private MapTileService CreateService(
+            Mock<IHttpClientFactory>? factoryMock = null,
+            TimeSpan? cacheTtl = null,
+            IUpstreamThrottle? upstreamThrottle = null)
         {
             var options = _fixture.Options;
             if (cacheTtl.HasValue)
@@ -520,6 +568,7 @@ namespace ccDiaryApiTest.v1
                 _fixture.Blobs,
                 Microsoft.Extensions.Options.Options.Create(options),
                 factoryMock?.Object ?? new Mock<IHttpClientFactory>().Object,
+                upstreamThrottle ?? Throttle(admit: true),
                 NullLogger<MapTileService>.Instance);
         }
 
