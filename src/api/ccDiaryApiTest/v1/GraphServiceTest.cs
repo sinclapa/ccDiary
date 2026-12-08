@@ -39,6 +39,19 @@ namespace ccDiaryApiTest.v1
             Assert.AreEqual(string.Empty, result);
         }
 
+        [TestMethod]
+        [DataRow("{\"inviteRedeemUrl\":\"https://redeem\"}", new[] { "inviteRedeemUrl" }, "https://redeem", DisplayName = "top level")]
+        [DataRow("{\"invitedUser\":{\"id\":\"abc\"}}", new[] { "invitedUser", "id" }, "abc", DisplayName = "nested")]
+        [DataRow("{\"error\":{\"code\":\"BadRequest\",\"message\":\"x@y.z\"}}", new[] { "error", "code" }, "BadRequest", DisplayName = "error code")]
+        [DataRow("{\"invitedUser\":{}}", new[] { "invitedUser", "id" }, null, DisplayName = "missing")]
+        [DataRow("{\"invitedUser\":\"abc\"}", new[] { "invitedUser", "id" }, null, DisplayName = "not an object")]
+        [DataRow("{\"count\":3}", new[] { "count" }, null, DisplayName = "not a string")]
+        [DataRow("not json", new[] { "error", "code" }, null, DisplayName = "unparseable")]
+        public void ReadString_ReadsOnlyTheRequestedValue(string json, string[] path, string? expected)
+        {
+            Assert.AreEqual(expected, GraphService.ReadString(json, path));
+        }
+
         private static IConfiguration BuildConfig(
             string? tenantId = "test-tenant-id",
             string? clientId = "test-client-id",

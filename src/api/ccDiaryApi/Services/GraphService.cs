@@ -72,19 +72,49 @@ namespace ccDiaryApi.Services
                 GraphInvitationsEndpoint,
                 new StringContent(json, Encoding.UTF8, "application/json"));
 
+            // Neither response body is logged whole: a success carries the redeem URL, which
+            // admits whoever opens it, and both carry the invitee's address. Logs leave the app.
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("Graph invitation failed: {Status} {Body}", response.StatusCode, body);
+                _logger.LogError(
+                    "Graph invitation failed: {Status} {ErrorCode}",
+                    response.StatusCode,
+                    ReadString(body, "error", "code"));
                 throw new InvalidOperationException($"Failed to send Entra invitation: {response.StatusCode}");
             }
 
-            _logger.LogInformation("Entra B2B invitation sent. Response: {Body}", body);
+            _logger.LogInformation(
+                "Entra B2B invitation sent. InvitedUserId={InvitedUserId}",
+                ReadString(body, "invitedUser", "id"));
 
-            using var doc = JsonDocument.Parse(body);
-            return doc.RootElement.TryGetProperty("inviteRedeemUrl", out var urlProp)
-                ? urlProp.GetString() ?? string.Empty
-                : string.Empty;
+            return ReadString(body, "inviteRedeemUrl") ?? string.Empty;
+        }
+
+        /// <summary>Reads a string at a property path in a JSON document, or null when it is absent or unreadable.</summary>
+        /// <param name="json">The JSON text.</param>
+        /// <param name="path">The property names to descend through.</param>
+        /// <returns>The string, or null.</returns>
+        internal static string? ReadString(string json, params string[] path)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(json);
+                var element = doc.RootElement;
+                foreach (var name in path)
+                {
+                    if (element.ValueKind != JsonValueKind.Object || !element.TryGetProperty(name, out element))
+                    {
+                        return null;
+                    }
+                }
+
+                return element.ValueKind == JsonValueKind.String ? element.GetString() : null;
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
         }
 
         private static async Task<string> AcquireTokenAsync(string tenantId, string clientId, string clientSecret)
