@@ -37,16 +37,29 @@ namespace ccDiaryApi.Services
         }
 
         /// <inheritdoc/>
+        /// <remarks>
+        /// The id is always assigned here, whatever the caller sent. Storage writes are
+        /// upserts, so honouring a supplied id would let a create name an existing diary and
+        /// replace it — taking it over, since the caller is stamped as its owner.
+        /// </remarks>
         public async Task<DiaryDto> CreateAsync(DiaryDto diary)
         {
-            diary.DiaryId ??= Guid.NewGuid();
+            diary.DiaryId = Guid.NewGuid();
             await UpsertAsync(diary);
             return diary;
         }
 
         /// <inheritdoc/>
-        /// <remarks>Storage writes are upserts, so an update is the same write as a create.</remarks>
-        public Task<DiaryDto> UpdateAsync(DiaryDto diary) => CreateAsync(diary);
+        /// <remarks>
+        /// Keeps the caller's id, which is what an archive import relies on to restore a diary
+        /// under its own identity. Callers decide who may write that id.
+        /// </remarks>
+        public async Task<DiaryDto> UpdateAsync(DiaryDto diary)
+        {
+            diary.DiaryId ??= Guid.NewGuid();
+            await UpsertAsync(diary);
+            return diary;
+        }
 
         /// <summary>
         /// Deletes a diary, its entries and their blobs.
