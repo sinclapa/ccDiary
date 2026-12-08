@@ -33,6 +33,16 @@ namespace ccDiaryApi.Data.Storage
         public const string UserPartition = "user";
 
         /// <summary>
+        /// Partition key, in the app user table, for the rows that claim an approved address for
+        /// one account.
+        /// </summary>
+        /// <remarks>
+        /// Kept apart from <see cref="UserPartition"/> so the queries over users never see them.
+        /// A claim row has no JSON payload, so whole-table readers that deserialise rows skip it.
+        /// </remarks>
+        public const string EmailClaimPartition = "claim";
+
+        /// <summary>
         /// Partition key for the access request table.
         /// </summary>
         /// <remarks>
@@ -99,6 +109,23 @@ namespace ccDiaryApi.Data.Storage
         public static string GeocodeKey(string query)
         {
             var normalised = (query ?? string.Empty).Trim().ToLowerInvariant();
+            var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalised));
+            return Convert.ToHexString(hash)[..32];
+        }
+
+        /// <summary>
+        /// Builds the row key that claims an approved address for one account.
+        /// </summary>
+        /// <param name="email">The address, as the token presented it.</param>
+        /// <returns>A deterministic, always-legal row key; one per address whatever its case.</returns>
+        /// <remarks>
+        /// Hashed for the same reason as <see cref="GeocodeKey"/>: an address can hold characters
+        /// a row key forbids. Case and surrounding space are normalised away, so two spellings of
+        /// one address cannot each be claimed.
+        /// </remarks>
+        public static string EmailClaimKey(string email)
+        {
+            var normalised = (email ?? string.Empty).Trim().ToLowerInvariant();
             var hash = SHA256.HashData(Encoding.UTF8.GetBytes(normalised));
             return Convert.ToHexString(hash)[..32];
         }

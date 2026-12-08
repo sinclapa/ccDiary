@@ -8,6 +8,7 @@ namespace ccDiaryApiTest.v1
     using ccDiaryApi.Data.Storage;
     using ccDiaryApi.Services;
     using ccDiaryApiTest.Storage;
+    using global::Azure.Data.Tables;
     using Microsoft.Extensions.Configuration;
 
     [TestClass]
@@ -166,6 +167,37 @@ namespace ccDiaryApiTest.v1
             Assert.AreEqual(1, await CountUsersAsync());
         }
 
+        [TestMethod]
+        public async Task GetOrCreateUserAsync_ConcurrentFirstSignIns_AdmitOnlyOneAccount()
+        {
+            // Every caller passes the existing-user check before any of them writes, so only an
+            // atomic claim keeps this to one account.
+            await _fixture.SeedAccessRequestAsync("raced@test.com", RequestStatus.Approved);
+            var service = CreateService(CreateConfig());
+
+            var results = await Task.WhenAll(Enumerable.Range(0, 10)
+                .Select(i => service.GetOrCreateUserAsync($"racer-{i}", "raced@test.com", $"Racer {i}")));
+
+            Assert.AreEqual(1, results.Count(r => r != null));
+            Assert.AreEqual(1, await CountUsersAsync());
+        }
+
+        [TestMethod]
+        public async Task GetOrCreateUserAsync_AClaimedAddress_AdmitsOnlyTheAccountThatClaimedIt()
+        {
+            // The reviewed interleaving, made deterministic: the first account has claimed the
+            // address but its user row is not there (written later, or the write failed).
+            await _fixture.SeedAccessRequestAsync("claimed@test.com", RequestStatus.Approved);
+            var service = CreateService(CreateConfig());
+            Assert.IsNotNull(await service.GetOrCreateUserAsync("first-oid", "claimed@test.com", "First"));
+            await _fixture.Tables.AppUsers.DeleteEntityAsync(StorageKeys.UserPartition, StorageKeys.SanitiseKey("first-oid"));
+
+            Assert.IsNull(await service.GetOrCreateUserAsync("second-oid", "CLAIMED@test.com ", "Second"));
+            Assert.IsNull(await service.GetOrCreateUserAsync("second-oid", "claimed@test.com", "Second"));
+            Assert.IsNotNull(await service.GetOrCreateUserAsync("first-oid", "claimed@test.com", "First"));
+            Assert.AreEqual(1, await CountUsersAsync());
+        }
+
         private static IConfiguration CreateConfig(string? objectId = null, string? email = null, string? displayName = null)
         {
             var data = new Dictionary<string, string?>();
@@ -192,7 +224,10 @@ namespace ccDiaryApiTest.v1
 
         private async Task<int> CountUsersAsync()
         {
-            var rows = await TableJson.QueryAsync(_fixture.Tables.AppUsers);
+            // Users only: the table also holds the rows that claim approved addresses.
+            var rows = await TableJson.QueryAsync(
+                _fixture.Tables.AppUsers,
+                TableClient.CreateQueryFilter($"PartitionKey eq {StorageKeys.UserPartition}"));
             return rows.Count;
         }
     }

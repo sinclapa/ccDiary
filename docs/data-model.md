@@ -35,9 +35,24 @@ columns exist only so they can be filtered or sorted on.
 | `diary` | `"diary"` (constant) | `DiaryId:N` | DiaryId, Title, Author, OwnerId |
 | `diaryentry` | `DiaryId:N` | `{yyyyMMddHHmmssfffffff}-{DiaryEntryId:N}` | DiaryEntryId, DiaryId, Date, HasImage, ImageCount, ImageContentType, JsonInBlob |
 | `appuser` | `"user"` (constant) | `EntraObjectId` | UserId, Email, Role |
+| `appuser` | `"claim"` (constant) | `SHA256(normalised email)[..32]` | Oid, ClaimedAt (no `Json`) |
 | `accessrequest` | `"request"` (constant) | `AccessRequestId:N` | Status, Email, RequestedAt |
 | `appinfo` | `"appinfo"` | `"1"` | InformationalVersion, DatabaseLastUpdated |
 | `geocodingcache` | `"geo"` | `SHA256(normalised query)[..32]` | Query, Lat, Lon, CachedAt |
+
+### An approved address admits one account
+
+Contributor access is granted on first sign-in, by matching the token's email claim to an
+approved access request. That claim is not a stable identifier, and user rows are keyed by
+`oid`, so two first sign-ins presenting the same address would never collide on the user row.
+The `"claim"` rows close that gap: one per address, only ever **inserted**, never upserted.
+Storage refuses the second insert of a key with 409, so exactly one account wins however
+requests interleave. A claim held by the calling `oid` still counts as its own, which lets a
+sign-in retry after its user row failed to write.
+
+A claim outlives its user. If an account is removed and the same address must be admitted
+again, delete its claim row too. Claim rows have no `Json` column, so whole-table readers
+that deserialise rows (the migration verifier among them) skip them.
 
 ### The diary entry row key is the load-bearing decision
 
