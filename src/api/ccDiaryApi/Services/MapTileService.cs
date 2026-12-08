@@ -10,6 +10,7 @@ namespace ccDiaryApi.Services
     using System.Text.Json.Serialization;
     using System.Text.RegularExpressions;
     using ccDiaryApi.Data.Storage;
+    using ccDiaryApi.RateLimiting;
     using global::Azure.Data.Tables;
     using Microsoft.Extensions.Options;
 
@@ -40,6 +41,7 @@ namespace ccDiaryApi.Services
         private readonly IBlobStore _blobs;
         private readonly StorageOptions _options;
         private readonly IHttpClientFactory _httpClientFactory;
+        private readonly IUpstreamThrottle _upstreamThrottle;
         private readonly ILogger<MapTileService> _logger;
 
         /// <summary>Initializes a new instance of the <see cref="MapTileService"/> class.</summary>
@@ -47,18 +49,21 @@ namespace ccDiaryApi.Services
         /// <param name="blobs">The blob store.</param>
         /// <param name="options">The storage options, carrying the cache lifetimes.</param>
         /// <param name="httpClientFactory">Supplies the compliant-user-agent client.</param>
+        /// <param name="upstreamThrottle">Keeps geocoding and routing calls within the services' rates.</param>
         /// <param name="logger">The logger.</param>
         public MapTileService(
             ITableStore tables,
             IBlobStore blobs,
             IOptions<StorageOptions> options,
             IHttpClientFactory httpClientFactory,
+            IUpstreamThrottle upstreamThrottle,
             ILogger<MapTileService> logger)
         {
             _tables = tables;
             _blobs = blobs;
             _options = options.Value;
             _httpClientFactory = httpClientFactory;
+            _upstreamThrottle = upstreamThrottle;
             _logger = logger;
         }
 
@@ -141,6 +146,12 @@ namespace ccDiaryApi.Services
                 }
             }
 
+            if (!await _upstreamThrottle.TryEnterAsync(Upstream.Nominatim))
+            {
+                _logger.LogWarning("Nominatim call refused: too many geocoding calls are already waiting.");
+                return null;
+            }
+
             var url = $"https://nominatim.openstreetmap.org/search?q={Uri.EscapeDataString(normalised)}&format=json&limit=1";
 
             try
@@ -192,6 +203,12 @@ namespace ccDiaryApi.Services
             if (cached != null && IsFresh(cached.LastModified, _options.RoutingTtl))
             {
                 return JsonSerializer.Deserialize<List<double[]>>(cached.Content.ToString());
+            }
+
+            if (!await _upstreamThrottle.TryEnterAsync(Upstream.Osrm))
+            {
+                _logger.LogWarning("OSRM call refused: too many routing calls are already waiting.");
+                return null;
             }
 
             var url = BuildOsrmUrl(profile, rFromLon, rFromLat, rToLon, rToLat);

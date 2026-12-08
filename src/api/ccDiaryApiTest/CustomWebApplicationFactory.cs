@@ -122,8 +122,15 @@ namespace ccDiaryApiTest
             builder.UseSetting("Storage:TableNamePrefix", _prefix);
             builder.UseSetting("Storage:ContainerPrefix", _prefix + "-");
 
+            // Every test request comes from one address, and the suite as a whole would exhaust the
+            // per-caller limits. RateLimitingIntegrationTest sets its own.
+            builder.UseSetting("RateLimiting:AccessRequestPermitLimit", "100000");
+            builder.UseSetting("RateLimiting:MapProxyBurst", "100000");
+
             builder.ConfigureTestServices(services =>
             {
+                services.AddSingleton<IStartupFilter, LoopbackConnectionStartupFilter>();
+
                 services.Configure<TestAuthHandlerOptions>(options => options.DefaultUserId = DefaultUserId);
 
                 services.AddAuthentication(TestAuthHandler.AuthenticationScheme)

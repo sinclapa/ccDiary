@@ -6,9 +6,11 @@ namespace ccDiaryApi.Controllers.v1
 {
     using System.ComponentModel.DataAnnotations;
     using Asp.Versioning;
+    using ccDiaryApi.RateLimiting;
     using ccDiaryApi.Services;
     using Microsoft.AspNetCore.Authorization;
     using Microsoft.AspNetCore.Mvc;
+    using Microsoft.AspNetCore.RateLimiting;
 
     [ApiController]
     [Route("api/v{version:apiVersion}/[controller]/[action]")]
@@ -30,6 +32,7 @@ namespace ccDiaryApi.Controllers.v1
         }
 
         [HttpPost]
+        [EnableRateLimiting(RateLimitPolicies.AccessRequest)]
         public async Task<ActionResult> Submit([FromBody] SubmitAccessRequestBody body)
         {
             try

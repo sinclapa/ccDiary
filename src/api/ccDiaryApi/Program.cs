@@ -16,6 +16,7 @@ using ccDiaryApi.Endpoints;
 using ccDiaryApi.Extensions;
 using ccDiaryApi.Health;
 using ccDiaryApi.Infrastructure;
+using ccDiaryApi.RateLimiting;
 using ccDiaryApi.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
@@ -190,6 +191,10 @@ builder.Services.AddCors(p => p.AddPolicy("cors", builder =>
 
 builder.Services.AddDataProtection().UseEphemeralDataProtectionProvider();
 
+// Per-caller limits on the endpoints anyone can call, and a shared throttle on the free map
+// services behind them. See RateLimitingExtensions.
+builder.Services.AddCcDiaryRateLimiting(builder.Configuration);
+
 builder.Services.AddCcDiaryOpenTelemetry(
     builder.Configuration,
     serviceName: "ccDiaryApi",
@@ -250,6 +255,10 @@ app.UseExceptionHandler(exceptionHandlerApp =>
     }));
 
 app.UseCors("cors");
+
+// After CORS, so a browser can read a 429; ahead of authentication, so a refused request costs
+// no token validation. The caller's address is already resolved by UseForwardedHeaders above.
+app.UseRateLimiter();
 
 app.UseAuthentication();
 
