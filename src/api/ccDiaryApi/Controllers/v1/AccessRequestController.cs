@@ -4,6 +4,7 @@
 
 namespace ccDiaryApi.Controllers.v1
 {
+    using System.ComponentModel.DataAnnotations;
     using Asp.Versioning;
     using ccDiaryApi.Services;
     using Microsoft.AspNetCore.Authorization;
@@ -15,6 +16,12 @@ namespace ccDiaryApi.Controllers.v1
     [AllowAnonymous]
     public class AccessRequestController : ControllerBase
     {
+        /// <summary>The longest display name a request may carry.</summary>
+        public const int MaxDisplayNameLength = 100;
+
+        /// <summary>The longest address a request may carry; the SMTP path limit.</summary>
+        public const int MaxEmailLength = 254;
+
         private readonly IAccessRequestService _accessRequestService;
 
         public AccessRequestController(IAccessRequestService accessRequestService)
@@ -36,6 +43,12 @@ namespace ccDiaryApi.Controllers.v1
             }
         }
 
-        public record SubmitAccessRequestBody(string displayName, string email);
+        /// <summary>An anonymous registration request.</summary>
+        /// <param name="displayName">The requester's name, shown to admins and used in the invitation.</param>
+        /// <param name="email">The address the invitation goes to.</param>
+        /// <remarks>Bounded and checked here because anyone can call this endpoint.</remarks>
+        public record SubmitAccessRequestBody(
+            [Required][MaxLength(MaxDisplayNameLength)] string displayName,
+            [Required][EmailAddress][MaxLength(MaxEmailLength)] string email);
     }
 }
