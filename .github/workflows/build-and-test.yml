@@ -77,14 +77,14 @@ jobs:
           fetch-tags: true
 
       - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 8.0.x
           cache: true
           cache-dependency-path: "**/packages.lock.json"
 
       - name: Set up JDK 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           java-version: '17'
           distribution: 'temurin'
@@ -145,14 +145,14 @@ jobs:
           trx_files: "${{ github.workspace }}/src/api/**/*.trx"
           
       - name: Upload Test Result Files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: api-test-results
           path: ${{ github.workspace }}/**/TestResults/**/*
           retention-days: 5
 
       - name: Upload Coverage XML
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: api-coverage
           path: ${{ github.workspace }}/src/api/coverage.xml
@@ -179,7 +179,7 @@ jobs:
           { echo "## API Code Coverage"; echo ""; cat "$GITHUB_WORKSPACE/code-coverage-results.md"; echo ""; cat "$GITHUB_WORKSPACE/src/api/coverage-out/SummaryGithub.md"; } > /tmp/api-coverage.md
 
       - name: Post API Coverage Comment
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v3
         if: github.event_name == 'pull_request'
         with:
           recreate: true
@@ -198,7 +198,7 @@ jobs:
           (cd ./func-publish && zip -qr ../func-package.zip .)
 
       - name: Upload Functions package
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: api-func-package
           path: ${{ github.workspace }}/src/api/func-package.zip
@@ -227,7 +227,7 @@ jobs:
           fetch-tags: true
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22.x"
           cache: "npm"
@@ -246,7 +246,7 @@ jobs:
         run: npm run test:ci
 
       - name: Upload Test Result Files
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-test-results
           path: "${{ github.workspace }}/**/reports/junit.xml"
@@ -278,7 +278,7 @@ jobs:
           mv /tmp/coverage-tmp.md "$GITHUB_WORKSPACE/code-coverage-results.md"
 
       - name: Post UI Coverage Comment
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@v3
         if: github.event_name == 'pull_request'
         with:
           recreate: true
@@ -286,14 +286,14 @@ jobs:
           path: code-coverage-results.md
 
       - name: Upload Coverage
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-coverage
           path: "${{ github.workspace }}/src/ui/coverage/lcov.info"
           retention-days: 5
 
       - name: Store UI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ui-dist
           path: "${{ github.workspace }}/src/ui/dist"
@@ -378,14 +378,14 @@ jobs:
       # stored client secret. buildInfrastructure.ps1 registers the matching federated
       # credential on each environment's app registration.
       - name: Log in to Azure
-        uses: azure/login@v2
+        uses: azure/login@v3
         with:
           client-id: ${{ vars.AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.TENANT_ID }}
           subscription-id: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
       - name: Download Functions package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: api-func-package
           path: ${{ github.workspace }}/func-package
@@ -404,7 +404,7 @@ jobs:
         run: echo "API deployed to ${{ vars.FUNCTION_APP_URL }}"
 
       - name: Download UI Artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-dist
           path: "${{ github.workspace }}/src/ui/dist"
@@ -432,7 +432,6 @@ jobs:
           #skip_deploy_on_missing_secrets: true
           app_location: "${{ github.workspace }}/src/ui/dist" # App source code path
           skip_app_build: true # Set to true to bypass build step
-          skip_api_build: true # Set to true to bypass API build step
           deployment_environment: ${{ github.event.pull_request.number }}
           ###### End of Repository/Build Configurations ######
       - name: Get a Graph token
@@ -493,7 +492,7 @@ jobs:
           fi
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version: "22.x"
           cache: "npm"
@@ -504,7 +503,7 @@ jobs:
 
       - name: Cache Playwright browsers
         id: playwright-cache
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ hashFiles('src/ui/package-lock.json') }}
@@ -559,7 +558,7 @@ jobs:
         run: npm run test:e2e
 
       - name: Upload Playwright Report
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         if: always()
         with:
           name: playwright-report
@@ -591,7 +590,7 @@ jobs:
 
     steps:
       - name: Download Artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: ui-dist
           path: ui-dist
@@ -599,7 +598,7 @@ jobs:
       # The prod release deploys exactly what staging ran, so the Functions package travels
       # with the release rather than being rebuilt when the release is published.
       - name: Download Functions package
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           name: api-func-package
           path: func-package
@@ -611,7 +610,7 @@ jobs:
       # Published with GITHUB_TOKEN, so the `release: published` event deliberately starts no
       # other workflow — the next step starts the prod deploy explicitly instead.
       - name: Publish Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: v${{ needs.build-prep.outputs.app_version }}
           name: Release ${{ needs.build-prep.outputs.app_version }}
