@@ -71,7 +71,7 @@ ccDiary/
             ├── layouts/ plugins/ router/ styles/ utils/ assets/
 ```
 
-Note: UI unit tests live in **two** places — `src/ui/tests/**` (components, pages, services, stores) and co-located `__tests__/` folders under `src/composables`, `src/utils`, `src/plugins`. Follow whichever convention the neighbouring code already uses.
+Note: UI unit tests live in **two** places — `src/ui/tests/**` (components, pages, services, stores) and co-located `__tests__/` folders under `src/composables`, `src/utils`, `src/plugins`. Follow whichever convention the neighbouring code already uses. Both must stay classed as tests in `sonar-project.properties` (`sonar.test.inclusions`): Vitest never reports test files, so a spec Sonar counts as source is 0% covered and drags the quality gate down.
 
 ## Architecture — things you need multiple files to see
 
