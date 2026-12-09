@@ -14,7 +14,7 @@
     "test:ui": "vitest --environment jsdom --coverage --ui"
   },
   "dependencies": {
-    "@azure/msal-browser": "^3.21.0",
+    "@azure/msal-browser": "^5.31.1",
     "@grafana/faro-web-sdk": "^2.3.1",
     "@grafana/faro-web-tracing": "^2.3.1",
     "@mdi/font": "7.4.47",

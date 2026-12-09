@@ -47,9 +47,9 @@ export function msalService (
         throw new Error('MSAL not initialized. Call initializeMsal() before using MSAL API.')
       }
 
-      await msalInstance.logoutRedirect({
-        onRedirectNavigate: () => false,
-      })
+      // Signs out of this app only: clears its tokens and account without sending the browser to
+      // Microsoft's sign-out page. (MSAL 5 removed the per-call onRedirectNavigate that did this.)
+      await msalInstance.clearCache()
       state.isAuthenticated = false
       console.log('Logged out')
     } catch (error) {
