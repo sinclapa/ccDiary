@@ -24,7 +24,7 @@
     "leaflet": "^1.9.4",
     "roboto-fontface": "*",
     "vue": "^3.4.31",
-    "vuetify": "^3.10.4"
+    "vuetify": "^4.4.0"
   },
   "devDependencies": {
     "@babel/types": "^7.24.7",

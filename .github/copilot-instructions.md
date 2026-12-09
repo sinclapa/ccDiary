@@ -18,7 +18,7 @@ ccDiary is a full-stack diary application that allows users to create, manage, a
 ### Frontend (UI)
 
 - Framework: Vue.js
-- Styling: Vuetify
+- Styling: Vuetify 4
 - Build Tool: Vite 8 (Rolldown)
 - Language: TypeScript
 - State Management: Pinia
@@ -171,6 +171,7 @@ The reason for this hosting is cold start: ~23 s median on Container Apps, 13–
 - Location: `src/ui/tests/`, and co-located `__tests__/` folders under `src/composables`, `src/utils`, `src/plugins`. Both must stay classed as tests in `sonar-project.properties` (`sonar.test.inclusions`): Vitest never reports test files, so a spec Sonar counts as source is 0% covered and drags the quality gate down.
 - Vitest 5 runs on Node 22 (CI pins `22.x`). A mock that the code under test calls with `new` (`FileReader`, `ResizeObserver`, …) must be a `function` or `class`, never an arrow: since Vitest 4 an arrow implementation throws `is not a constructor`, and code that catches the error quietly goes down its failure path.
 - Under Vitest the Vuetify plugin runs with `styles: 'none'` (`vite.config.mts`). Tests never process CSS anyway, and the plugin's virtual stylesheet id is a Windows path on Windows, which Vite 8's module runner cannot find.
+- Vuetify 4 runs with Vuetify 3's breakpoints, uppercase buttons and global margin/padding reset, so the upgrade did not redraw the app: `styles/settings.scss` (Sass breakpoints and `$button-text-transform`), `plugins/vuetify.ts` (`display.thresholds`, the same numbers for `useDisplay()`) and `styles/legacy-reset.css` (in Vuetify's `vuetify-core.reset` layer). Moving to Vuetify 4's own defaults is a design change — do it on purpose, and keep the Sass and JS breakpoints in step.
 - Import router APIs from `vue-router`, not `vue-router/auto`: that virtual module is deprecated, and the module runner cannot load it. `unplugin-vue-router/client` already types `useRoute('/diaries/[id]')` through `vue-router`'s `TypesConfig`.
 
 ### Integration Tests (Playwright)

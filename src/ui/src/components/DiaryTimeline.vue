@@ -119,7 +119,7 @@
       @keydown.right.prevent="stepImage(1)"
     >
       <v-card-title class="d-flex align-center pe-2">
-        <span class="text-subtitle-1 text-truncate">{{ zoomedCaption }}</span>
+        <span class="text-body-large text-truncate">{{ zoomedCaption }}</span>
         <v-spacer />
         <template v-if="zoomedImages.length > 1">
           <v-btn
@@ -132,7 +132,7 @@
           />
           <span
             aria-live="polite"
-            class="text-body-2 mx-1 image-viewer__count"
+            class="text-body-medium mx-1 image-viewer__count"
           >{{ zoomedIndex + 1 }} of {{ zoomedImages.length }}</span>
           <v-btn
             aria-label="Next photograph"
@@ -170,7 +170,7 @@
   >
     <v-card class="map-viewer">
       <v-card-title class="d-flex align-center pe-2">
-        <span class="text-subtitle-1 text-truncate">{{ zoomedMapCaption }}</span>
+        <span class="text-body-large text-truncate">{{ zoomedMapCaption }}</span>
         <v-spacer />
         <v-btn
           aria-label="Close map"

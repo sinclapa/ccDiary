@@ -5,6 +5,20 @@
  */
 
 // https://vuetifyjs.com/features/sass-variables/`
-// @use 'vuetify/settings' with (
-//   $color-pack: false
-// );
+//
+// Vuetify 4 changed two defaults that would have redrawn the app; these put back what 3 did.
+// - Breakpoints: 4 lowered md/lg/xl/xxl (840/1145/1545/2138). Container max widths derive from
+//   them, so this restores those too. The same numbers are set for useDisplay() in
+//   plugins/vuetify.ts; keep the two in step.
+// - Buttons: 4 stopped uppercasing their labels.
+@use 'vuetify/settings' with (
+  $grid-breakpoints: (
+    'xs': 0,
+    'sm': 600px,
+    'md': 960px,
+    'lg': 1280px,
+    'xl': 1920px,
+    'xxl': 2560px,
+  ),
+  $button-text-transform: uppercase,
+);
