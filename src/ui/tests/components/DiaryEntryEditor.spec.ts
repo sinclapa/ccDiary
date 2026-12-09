@@ -310,8 +310,9 @@ describe('DiaryEntryEditor.vue', () => {
   })
 
   // Reads each file as `data:<type>;base64,<file name>`, answering asynchronously like the real one.
+  // A function, not an arrow: the component calls `new FileReader()`, and an arrow cannot be constructed.
   function mockFileReader () {
-    vi.spyOn(globalThis, 'FileReader').mockImplementation(() => {
+    vi.spyOn(globalThis, 'FileReader').mockImplementation(function () {
       const reader: any = {
         readAsDataURL (file: File) {
           queueMicrotask(() => reader.onload?.({ target: { result: `data:${file.type};base64,${file.name}` } }))
@@ -599,7 +600,7 @@ describe('DiaryEntryEditor.vue', () => {
   })
 
   it('skips a file that fails to read and keeps the rest', async () => {
-    vi.spyOn(globalThis, 'FileReader').mockImplementation(() => {
+    vi.spyOn(globalThis, 'FileReader').mockImplementation(function () {
       const reader: any = {
         error: new Error('unreadable'),
         readAsDataURL (file: File) {

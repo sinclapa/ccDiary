@@ -11,8 +11,9 @@
     },
     "resolveJsonModule": true,
     "types": [
+      "node",
       "vite/client",
-      "vite-plugin-vue-layouts/client",
+      "vite-plugin-vue-layouts-next/client",
       "unplugin-vue-router/client"
     ],
     "allowJs": true,

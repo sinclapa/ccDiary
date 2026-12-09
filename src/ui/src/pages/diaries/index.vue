@@ -203,7 +203,7 @@
     return authStore.isContributor && item.ownerId === authStore.appUser?.entraObjectId
   }
 
-  async function onAddDiary (payload : {title: string, author: string, description: string, isHidden: boolean}) {
+  async function onAddDiary (payload : { title: string, author: string, description: string, isHidden: boolean }) {
     editedItem.value.title = payload.title
     editedItem.value.author = payload.author
     editedItem.value.description = payload.description

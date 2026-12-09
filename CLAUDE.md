@@ -22,7 +22,7 @@ ccDiary is a full-stack diary application — ASP.NET Core 8 API + Vue 3/Vuetify
 
 - Framework: Vue 3 (`<script setup>`, Composition API)
 - Styling: Vuetify 3
-- Build Tool: Vite 5
+- Build Tool: Vite 8 (Rolldown)
 - Language: TypeScript
 - State Management: Pinia
 - Authentication: @azure/msal-browser
@@ -210,7 +210,7 @@ npm install
 npm run dev            # Vite on port 8080 (strictPort), mode "dev"
 npm run devcompose     # against the docker-compose API
 npm run build          # vue-tsc --noEmit && vite build — type errors fail the build
-npm run lint           # eslint --fix
+npm run lint           # eslint --fix (ESLint 10 flat config: eslint.config.mjs)
 npm run test:ci        # vitest run + junit + coverage
 
 # Single test file / single test name
@@ -294,6 +294,9 @@ Consequently: secrets travel in the deployment **parameter file** (BOM-less UTF-
 - `tests/setupTests.ts` is the global setup; `tests/plugins/vuetify-test-plugin.ts` supplies the Vuetify instance components need when mounted.
 - `vuetify` and `leaflet` are inlined via `test.server.deps.inline` — needed for them to work under happy-dom.
 - Coverage: v8 provider, reporters `lcov + cobertura + text + html`. Plugin bootstrap, router, generated `.d.ts`, and `main.ts` are excluded in `vite.config.mts`; don't write tests purely to cover those.
+- Vitest 5 runs on Node 22 (CI pins `22.x`). A mock that the code under test calls with `new` (`FileReader`, `ResizeObserver`, …) must be a `function` or `class`, never an arrow: since Vitest 4 an arrow implementation throws `is not a constructor`, and code that catches the error quietly goes down its failure path.
+- Under Vitest the Vuetify plugin runs with `styles: 'none'` (`vite.config.mts`). Tests never process CSS anyway, and the plugin's virtual stylesheet id is a Windows path on Windows, which Vite 8's module runner cannot find.
+- Import router APIs from `vue-router`, not `vue-router/auto`: that virtual module is deprecated, and the module runner cannot load it. `unplugin-vue-router/client` already types `useRoute('/diaries/[id]')` through `vue-router`'s `TypesConfig`.
 
 ### E2E (Playwright)
 

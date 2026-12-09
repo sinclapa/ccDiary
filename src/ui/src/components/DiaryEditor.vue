@@ -82,7 +82,7 @@
 <script setup lang="ts">
   import { SubmitEventPromise } from 'vuetify'
 
-  const props = defineProps<{title: string, author: string, description: string, addMode: boolean, isHidden?: boolean}>()
+  const props = defineProps<{ title: string, author: string, description: string, addMode: boolean, isHidden?: boolean }>()
   const title = ref<string>(props.title)
   const author = ref<string>(props.author)
   const description = ref<string>(props.description)
