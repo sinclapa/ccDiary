@@ -78,7 +78,7 @@ describe('Diary Service', () => {
     await diaryAPI.getDiaries(1, 12, undefined)
 
     // Assert
-    const calledUrl = (fetchSpy.mock.calls[0][0] as URL)
+    const calledUrl = fetchSpy.mock.calls[0][0] as URL
     expect(calledUrl.searchParams.has('search')).toBe(false)
   })
 

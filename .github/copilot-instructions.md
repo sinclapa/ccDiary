@@ -19,7 +19,7 @@ ccDiary is a full-stack diary application that allows users to create, manage, a
 
 - Framework: Vue.js
 - Styling: Vuetify
-- Build Tool: Vite
+- Build Tool: Vite 8 (Rolldown)
 - Language: TypeScript
 - State Management: Pinia
 - Authentication: @azure/msal-browser
@@ -169,6 +169,9 @@ The reason for this hosting is cold start: ~23 s median on Container Apps, 13–
 - Framework: Vitest with happy-dom
 - Coverage: v8 provider with cobertura + text + html reporters
 - Location: `src/ui/tests/`
+- Vitest 5 runs on Node 22 (CI pins `22.x`). A mock that the code under test calls with `new` (`FileReader`, `ResizeObserver`, …) must be a `function` or `class`, never an arrow: since Vitest 4 an arrow implementation throws `is not a constructor`, and code that catches the error quietly goes down its failure path.
+- Under Vitest the Vuetify plugin runs with `styles: 'none'` (`vite.config.mts`). Tests never process CSS anyway, and the plugin's virtual stylesheet id is a Windows path on Windows, which Vite 8's module runner cannot find.
+- Import router APIs from `vue-router`, not `vue-router/auto`: that virtual module is deprecated, and the module runner cannot load it. `unplugin-vue-router/client` already types `useRoute('/diaries/[id]')` through `vue-router`'s `TypesConfig`.
 
 ### Integration Tests (Playwright)
 

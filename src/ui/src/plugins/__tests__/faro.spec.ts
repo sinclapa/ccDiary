@@ -130,7 +130,6 @@ describe('initFaro', () => {
     })
 
     describe('beforeSend', () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let beforeSend: (item: any) => any
 
       beforeEach(() => {
@@ -170,7 +169,6 @@ describe('initFaro', () => {
     })
 
     describe('applyCustomAttributesOnSpan', () => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let cb: (span: any, init: RequestInit, response?: unknown) => void
       const GUID = '550e8400-e29b-41d4-a716-446655440000'
 
@@ -198,7 +196,6 @@ describe('initFaro', () => {
 
       it('does not rename span when attributes object is absent', () => {
         const span = { updateName: vi.fn() }
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
         cb(span as any, { method: 'GET' }, {})
         expect(span.updateName).not.toHaveBeenCalled()
       })

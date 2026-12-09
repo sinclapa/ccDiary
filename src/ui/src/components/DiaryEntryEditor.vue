@@ -293,7 +293,7 @@
     { label: 'Boat', value: 'boat', icon: '$mdi-ferry' },
   ]
 
-  const props = defineProps<{isEdit?: boolean, date: Date, location: string, entry: string, mapLocation: string, showMap: boolean, fromLocation: string, toLocation: string, showJourney: boolean, journeyMode: JourneyMode, images?: DiaryEntryImage[]}>()
+  const props = defineProps<{ isEdit?: boolean, date: Date, location: string, entry: string, mapLocation: string, showMap: boolean, fromLocation: string, toLocation: string, showJourney: boolean, journeyMode: JourneyMode, images?: DiaryEntryImage[] }>()
   // The entry's date is the diarist's wall clock, stored as UTC. The pickers work in the
   // viewer's zone, so they are given a local Date showing that clock, and it is turned back into
   // the wall clock on save; reading it as local time would move the entry by the viewer's offset.

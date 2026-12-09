@@ -1,9 +1,9 @@
 // Plugins
-/// <reference types="vitest" />
+/// <reference types="vitest/config" />
 import AutoImport from 'unplugin-auto-import/vite'
 import Components from 'unplugin-vue-components/vite'
 import Fonts from 'unplugin-fonts/vite'
-import Layouts from 'vite-plugin-vue-layouts'
+import Layouts from 'vite-plugin-vue-layouts-next'
 import Vue from '@vitejs/plugin-vue'
 import VueRouter from 'unplugin-vue-router/vite'
 import Vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
@@ -11,7 +11,7 @@ import Vuetify, { transformAssetUrls } from 'vite-plugin-vuetify'
 // Utilities
 import { defineConfig } from 'vite'
 import path from 'node:path'
-import pkg from './package.json'
+import pkg from './package.json' with { type: 'json' }
 
 // https://vitejs.dev/config/
 export default defineConfig({
@@ -24,7 +24,7 @@ export default defineConfig({
       imports: [
         'vue',
         {
-          'vue-router/auto': ['useRoute', 'useRouter'],
+          'vue-router': ['useRoute', 'useRouter'],
         },
       ],
       dts: 'src/auto-imports.d.ts',
@@ -42,9 +42,14 @@ export default defineConfig({
     // https://github.com/vuetifyjs/vuetify-loader/tree/master/packages/vite-plugin#readme
     Vuetify({
       autoImport: true,
-      styles: {
-        configFile: 'src/styles/settings.scss',
-      },
+      // Tests never process CSS: vitest swaps stylesheets for empty modules. Skipping the styles
+      // there also avoids the plugin's virtual stylesheet, whose id is a Windows path on Windows
+      // and so is not found when Vite 8's module runner asks for it with forward slashes.
+      styles: process.env.VITEST
+        ? 'none'
+        : {
+            configFile: 'src/styles/settings.scss',
+          },
     }),
     Fonts({
       google: {
@@ -62,7 +67,7 @@ export default defineConfig({
   resolve: {
     alias: {
       // '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@': path.resolve(__dirname, 'src'),
+      '@': path.resolve(import.meta.dirname, 'src'),
     },
     extensions: [
       '.js',
@@ -102,7 +107,7 @@ export default defineConfig({
         'src/typed-router.d.ts',
         'src/vite-env.d.ts',
         'src/stores/index.ts',
-        '.eslintrc.js',
+        'eslint.config.mjs',
         'vite.config.mts',
         '**/dist/**',
         'e2e/**',
