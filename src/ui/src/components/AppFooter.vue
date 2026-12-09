@@ -104,7 +104,7 @@
   .social-link :deep(.v-icon)
     color: rgba(var(--v-theme-on-background), var(--v-disabled-opacity))
     text-decoration: none
-    transition: .2s ease-in-out
+    transition: color .2s ease-in-out
 
     &:hover
       color: rgb(var(--v-theme-primary))
@@ -119,7 +119,7 @@
     opacity: var(--v-disabled-opacity)
     text-decoration: none
     color: rgba(var(--v-theme-on-background), 1)
-    transition: .2s ease-in-out
+    transition: opacity .2s ease-in-out, color .2s ease-in-out
 
     &:hover
       opacity: 1
@@ -136,7 +136,6 @@
   .footer-copy-link
     color: rgb(var(--v-theme-primary))
     text-decoration: none
-    transition: .2s ease-in-out
 
     &:hover
       text-decoration: underline
