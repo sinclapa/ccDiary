@@ -6,6 +6,7 @@ namespace ccDiaryApiTest.Integration
 {
     using System.Net;
     using System.Net.Http.Json;
+    using ccDiaryApi.RateLimiting;
     using Microsoft.AspNetCore.Hosting;
     using Microsoft.AspNetCore.Mvc.Testing;
 
@@ -13,7 +14,8 @@ namespace ccDiaryApiTest.Integration
     /// The per-caller limits on the endpoints anyone can call, through the real pipeline.
     /// </summary>
     /// <remarks>
-    /// Each test names its callers with <c>X-Forwarded-For</c>, as the Functions host does, and uses
+    /// Each request arrives as it does on Azure: over loopback, with a loopback
+    /// <c>X-Forwarded-For</c> and the caller in the platform's <c>Client-IP</c>. Each test uses
     /// addresses no other test uses, so the tests cannot spend each other's allowance. The requests
     /// are ones the app answers without writing anything or calling out: the limiter counts them
     /// all the same.
@@ -103,7 +105,7 @@ namespace ccDiaryApiTest.Integration
             {
                 Content = JsonContent.Create(new { displayName = string.Empty, email = "not-an-address" }),
             };
-            request.Headers.Add("X-Forwarded-For", caller);
+            FromCaller(request, caller);
             request.Headers.Add("Origin", "https://site.test.example");
             return client.SendAsync(request);
         }
@@ -111,8 +113,17 @@ namespace ccDiaryApiTest.Integration
         private static Task<HttpResponseMessage> GetAsync(HttpClient client, string url, string caller)
         {
             var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Add("X-Forwarded-For", caller);
+            FromCaller(request, caller);
             return client.SendAsync(request);
+        }
+
+        /// <summary>Addresses a request the way the platform does on Azure.</summary>
+        private static void FromCaller(HttpRequestMessage request, string caller)
+        {
+            // What dev showed: after UseForwardedHeaders the address is still loopback, and only
+            // Client-IP names the caller. A loopback X-Forwarded-For stands in for the host's header.
+            request.Headers.Add("X-Forwarded-For", "127.0.0.1");
+            request.Headers.Add(ClientAddress.PlatformClientHeader, caller.Contains(':') ? $"[{caller}]:50000" : $"{caller}:50000");
         }
     }
 }

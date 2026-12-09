@@ -70,7 +70,7 @@ namespace ccDiaryApi.RateLimiting
         private static string PartitionKey(HttpContext context)
         {
             context.RequestServices.GetRequiredService<ClientAddressReporter>().Observe(context);
-            return ClientAddress.PartitionKey(context.Connection.RemoteIpAddress);
+            return ClientAddress.PartitionKey(ClientAddress.Resolve(context));
         }
 
         private static async ValueTask OnRejectedAsync(OnRejectedContext context, CancellationToken cancellationToken)

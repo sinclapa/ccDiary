@@ -31,6 +31,19 @@ namespace ccDiaryApiTest.RateLimiting
         }
 
         [TestMethod]
+        public void Observe_ReportsTheAddressTheLimiterCountsAgainst_NotTheHostsLoopback()
+        {
+            var logger = new RecordingLogger();
+            var reporter = new ClientAddressReporter(logger);
+
+            reporter.Observe(Request("127.0.0.1", ("X-Forwarded-For", "127.0.0.1"), ("Client-IP", "203.0.113.9:50000")));
+
+            Assert.AreEqual(1, logger.Messages.Count);
+            StringAssert.Contains(logger.Messages[0], "Public addresses. Forwarding headers: X-Forwarded-For=Loopback, Client-IP=Public");
+            Assert.IsFalse(logger.Messages[0].Contains("203.0.113", StringComparison.Ordinal), logger.Messages[0]);
+        }
+
+        [TestMethod]
         public void DescribeForwardingHeaders_NamesEachHeaderWithTheKindOfItsFirstAddress()
         {
             var headers = new HeaderDictionary
