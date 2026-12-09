@@ -13,9 +13,9 @@ namespace ccDiaryApiTest
     /// </summary>
     /// <remarks>
     /// The in-memory test server leaves the remote address unset. In Azure the app's only caller is
-    /// the Functions host on loopback, which is what lets <c>UseForwardedHeaders</c> trust its
-    /// <c>X-Forwarded-For</c>. Giving tests the same footing lets a test name its caller with that
-    /// header, through the real middleware.
+    /// the Functions host on loopback, and the rate limiters trust the platform's <c>Client-IP</c>
+    /// only on such a connection. Giving tests the same footing lets a test name its caller with
+    /// that header, through the real middleware.
     /// </remarks>
     internal sealed class LoopbackConnectionStartupFilter : IStartupFilter
     {

@@ -37,11 +37,14 @@ namespace ccDiaryApi.RateLimiting
             _logger = logger;
         }
 
-        /// <summary>Reports the request's address kind, the first time this instance sees that kind.</summary>
+        /// <summary>
+        /// Reports the kind of address the request is counted against, the first time this instance
+        /// sees that kind.
+        /// </summary>
         /// <param name="context">The request.</param>
         public void Observe(HttpContext context)
         {
-            var kind = ClientAddress.Classify(context.Connection.RemoteIpAddress);
+            var kind = ClientAddress.Classify(ClientAddress.Resolve(context));
             if (!_seen.TryAdd(kind, true))
             {
                 return;

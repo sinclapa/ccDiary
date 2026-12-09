@@ -6,6 +6,7 @@ namespace ccDiaryApiTest.RateLimiting
 {
     using System.Net;
     using ccDiaryApi.RateLimiting;
+    using Microsoft.AspNetCore.Http;
 
     [TestClass]
     public class ClientAddressTest
@@ -34,6 +35,27 @@ namespace ccDiaryApiTest.RateLimiting
         public void PartitionKey_SharesOneKeyAmongCallersWithNoAddress()
         {
             Assert.AreEqual(ClientAddress.UnknownKey, ClientAddress.PartitionKey(null));
+        }
+
+        [TestMethod]
+        [DataRow("127.0.0.1", "203.0.113.7:51234", "203.0.113.7", DisplayName = "the host's request: the platform's header")]
+        [DataRow("::1", "2001:db8::1", "2001:db8::1", DisplayName = "IPv6 loopback")]
+        [DataRow("::ffff:127.0.0.1", "203.0.113.7", "203.0.113.7", DisplayName = "mapped loopback")]
+        [DataRow("127.0.0.1", "203.0.113.7, 10.0.0.1", "203.0.113.7", DisplayName = "first entry only")]
+        [DataRow("127.0.0.1", null, "127.0.0.1", DisplayName = "no header")]
+        [DataRow("127.0.0.1", "unknown", "127.0.0.1", DisplayName = "no address in the header")]
+        [DataRow("198.51.100.4", "203.0.113.7", "198.51.100.4", DisplayName = "a direct caller's header is ignored")]
+        [DataRow(null, "203.0.113.7", null, DisplayName = "no connection address")]
+        public void Resolve_TrustsThePlatformHeaderOnlyFromLoopback(string? remote, string? header, string? expected)
+        {
+            var context = new DefaultHttpContext();
+            context.Connection.RemoteIpAddress = remote == null ? null : IPAddress.Parse(remote);
+            if (header != null)
+            {
+                context.Request.Headers[ClientAddress.PlatformClientHeader] = header;
+            }
+
+            Assert.AreEqual(expected, ClientAddress.Resolve(context)?.ToString());
         }
 
         [TestMethod]
