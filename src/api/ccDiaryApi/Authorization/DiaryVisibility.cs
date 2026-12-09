@@ -59,7 +59,7 @@ namespace ccDiaryApi.Authorization
         /// <inheritdoc/>
         public async Task<bool> CanViewAsync(ClaimsPrincipal user, DiaryDto? diary)
         {
-            if (diary == null || !diary.IsHidden)
+            if (diary == null || diary.IsHidden != true)
             {
                 return true;
             }

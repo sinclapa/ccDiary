@@ -7,6 +7,8 @@ namespace ccDiaryApiTest.Integration
     using System.Net;
     using System.Net.Http.Json;
     using ccDiaryApi.Data.Model;
+    using ccDiaryApi.Data.Storage;
+    using Microsoft.Extensions.DependencyInjection;
 
     /// <summary>
     /// A hidden diary, and everything in it, is visible only to an admin and the contributor who
@@ -160,6 +162,66 @@ namespace ccDiaryApiTest.Integration
             var response = await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/DiaryEntry/GetDiaryEntries/{Guid.NewGuid()}");
 
             Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task AnUpdateThatLeavesOutIsHidden_KeepsTheDiaryHidden()
+        {
+            // A client that does not know the flag sends the rest of the diary without it.
+            var body = new { _hidden.DiaryId, _hidden.Title, _hidden.Author, Description = "Edited without the flag" };
+
+            var response = await _owner.PutAsJsonAsync("/api/v1/Diary/Update", body);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            var updated = await response.Content.ReadFromJsonAsync<DiaryDto>(SharedTestFactory.ApiJsonOptions);
+            Assert.AreEqual(true, updated?.IsHidden);
+            Assert.AreEqual(HttpStatusCode.NotFound, (await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/Diary/Get/{_hidden.DiaryId}")).StatusCode);
+        }
+
+        [TestMethod]
+        public async Task ACreateThatLeavesOutIsHidden_MakesAVisibleDiary()
+        {
+            var response = await _owner.PostAsJsonAsync("/api/v1/Diary/Create", new { Title = "Sent without the flag", Author = "Test author" });
+
+            Assert.AreEqual(HttpStatusCode.Created, response.StatusCode);
+            var diary = await response.Content.ReadFromJsonAsync<DiaryDto>(SharedTestFactory.ApiJsonOptions);
+            Assert.AreEqual(false, diary?.IsHidden);
+            Assert.AreEqual(HttpStatusCode.OK, (await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/Diary/Get/{diary!.DiaryId}")).StatusCode);
+        }
+
+        [TestMethod]
+        public async Task AnImportThatLeavesOutIsHidden_KeepsTheDiaryHidden()
+        {
+            // Archives exported before the flag existed, such as data/test_data.json, have no isHidden.
+            var archive = new
+            {
+                Diary = new { _hidden.DiaryId, _hidden.Title, _hidden.Author },
+                DiaryEntries = Array.Empty<object>(),
+            };
+
+            var response = await _admin.PostAsJsonAsync("/api/v1/DiaryArchive/Import", archive);
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            Assert.AreEqual(HttpStatusCode.NotFound, (await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/Diary/Get/{_hidden.DiaryId}")).StatusCode);
+        }
+
+        [TestMethod]
+        public async Task ADiaryStoredBeforeTheFlagExisted_ReadsBackAsVisible()
+        {
+            // The storage serializer leaves nulls out, so this row has no IsHidden at all, like one
+            // written before the property existed.
+            var id = Guid.NewGuid();
+            var row = TableJson.ToEntity(
+                StorageKeys.DiaryPartition,
+                id.ToString("N"),
+                new DiaryDto { DiaryId = id, Title = "Written long ago", Author = "Test author", IsHidden = null });
+            StringAssert.DoesNotMatch(row.GetString(TableJson.JsonColumn), new System.Text.RegularExpressions.Regex("IsHidden", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            await SharedTestFactory.Factory.Services.GetRequiredService<ITableStore>().Diaries.UpsertEntityAsync(row);
+
+            var response = await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/Diary/Get/{id}");
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            StringAssert.Contains(await response.Content.ReadAsStringAsync(), "\"isHidden\":false");
         }
 
         private static async Task<HttpResponseMessage> Send(Caller caller, HttpMethod method, string url)

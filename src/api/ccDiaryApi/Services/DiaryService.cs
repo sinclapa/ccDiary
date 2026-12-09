@@ -45,18 +45,27 @@ namespace ccDiaryApi.Services
         public async Task<DiaryDto> CreateAsync(DiaryDto diary)
         {
             diary.DiaryId = Guid.NewGuid();
+            diary.IsHidden ??= false;
             await UpsertAsync(diary);
             return diary;
         }
 
         /// <inheritdoc/>
         /// <remarks>
+        /// <para>
         /// Keeps the caller's id, which is what an archive import relies on to restore a diary
         /// under its own identity. Callers decide who may write that id.
+        /// </para>
+        /// <para>
+        /// A diary sent without <see cref="DiaryDto.IsHidden"/> keeps the stored value, false for a
+        /// new one. Writes replace the whole row, so otherwise a client that leaves the flag out, or
+        /// an archive exported before it existed, would make a hidden diary public.
+        /// </para>
         /// </remarks>
         public async Task<DiaryDto> UpdateAsync(DiaryDto diary)
         {
             diary.DiaryId ??= Guid.NewGuid();
+            diary.IsHidden ??= (await GetDiaryAsync(diary.DiaryId.Value))?.IsHidden ?? false;
             await UpsertAsync(diary);
             return diary;
         }
@@ -115,7 +124,7 @@ namespace ccDiaryApi.Services
                 StorageKeys.DiaryPartition,
                 diaryId.ToString("N"));
 
-            return row == null ? null : TableJson.FromEntity<DiaryDto>(row);
+            return row == null ? null : FromRow(row);
         }
 
         /// <inheritdoc/>
@@ -128,13 +137,13 @@ namespace ccDiaryApi.Services
                 TableClient.CreateQueryFilter($"PartitionKey eq {StorageKeys.DiaryPartition}"));
 
             var diaries = rows
-                .Select(TableJson.FromEntity<DiaryDto>)
+                .Select(FromRow)
                 .Where(d => d != null)
                 .Select(d => d!)
                 .AsEnumerable();
 
             // Before the count and the paging, so neither reveals that a hidden diary exists.
-            diaries = diaries.Where(d => !d.IsHidden || (canSeeHidden?.Invoke(d) ?? false));
+            diaries = diaries.Where(d => d.IsHidden != true || (canSeeHidden?.Invoke(d) ?? false));
 
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -159,6 +168,18 @@ namespace ccDiaryApi.Services
                 Page = page,
                 PageSize = pageSize,
             };
+        }
+
+        /// <summary>Reads a diary row, giving one written before <see cref="DiaryDto.IsHidden"/> existed false.</summary>
+        private static DiaryDto? FromRow(TableEntity row)
+        {
+            var diary = TableJson.FromEntity<DiaryDto>(row);
+            if (diary != null)
+            {
+                diary.IsHidden ??= false;
+            }
+
+            return diary;
         }
 
         private async Task UpsertAsync(DiaryDto diary)
