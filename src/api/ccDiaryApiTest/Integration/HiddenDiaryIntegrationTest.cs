@@ -215,7 +215,7 @@ namespace ccDiaryApiTest.Integration
                 StorageKeys.DiaryPartition,
                 id.ToString("N"),
                 new DiaryDto { DiaryId = id, Title = "Written long ago", Author = "Test author", IsHidden = null });
-            StringAssert.DoesNotMatch(row.GetString(TableJson.JsonColumn), new System.Text.RegularExpressions.Regex("IsHidden", System.Text.RegularExpressions.RegexOptions.IgnoreCase));
+            Assert.IsFalse(row.GetString(TableJson.JsonColumn).Contains("IsHidden", StringComparison.OrdinalIgnoreCase), "The row should store no IsHidden at all.");
             await SharedTestFactory.Factory.Services.GetRequiredService<ITableStore>().Diaries.UpsertEntityAsync(row);
 
             var response = await Send(Caller.Anonymous, HttpMethod.Get, $"/api/v1/Diary/Get/{id}");
