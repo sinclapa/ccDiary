@@ -79,16 +79,6 @@ export default defineConfig({
       '.vue',
     ],
   },
-  css: {
-    // Vuetify 3's own Sass calls the if() function, which newer Sass deprecates, so every build
-    // printed ~350 warnings about files we do not own. quietDeps cannot hide them: the Vuetify
-    // plugin loads those files by path, so Sass does not see them as dependencies. Our styles do
-    // not use if(), and every other deprecation is still reported. Drop this with Vuetify 4.
-    preprocessorOptions: {
-      sass: { silenceDeprecations: ['if-function'] },
-      scss: { silenceDeprecations: ['if-function'] },
-    },
-  },
   server: {
     port: 8080,
     strictPort: true,
