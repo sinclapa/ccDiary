@@ -120,14 +120,14 @@
             :items="journeyModeItems"
             label="Travel Mode"
           >
-            <template #item="{ item, props: itemProps }">
+            <template #item="{ internalItem: item, props: itemProps }">
               <v-list-item v-bind="itemProps">
                 <template #prepend>
                   <v-icon>{{ item.raw.icon }}</v-icon>
                 </template>
               </v-list-item>
             </template>
-            <template #selection="{ item }">
+            <template #selection="{ internalItem: item }">
               <v-icon class="mr-2" size="small">{{ item.raw.icon }}</v-icon>
               {{ item.title }}
             </template>
@@ -208,14 +208,14 @@
                 >
                   $mdi-image-plus
                 </v-icon>
-                <div class="text-grey mt-2 text-body-2">
+                <div class="text-grey mt-2 text-body-medium">
                   Click, drag & drop, or paste images
                 </div>
               </div>
             </button>
             <div
               v-else
-              class="text-grey mt-2 text-body-2"
+              class="text-grey mt-2 text-body-medium"
             >
               An entry holds up to {{ MAX_ENTRY_IMAGES }} images. Remove one to add another.
             </div>
@@ -280,7 +280,7 @@
 
 <script setup lang="ts">
   import { SubmitEventPromise } from 'vuetify'
-  import { VDateInput } from 'vuetify/labs/VDateInput'
+  import { VDateInput } from 'vuetify/components/VDateInput'
   import { onMounted, onUnmounted, ref, watch } from 'vue'
   import { type DiaryEntryImage, imageSrc, type JourneyMode, MAX_ENTRY_IMAGES } from '@/services/models/diaryEntry'
   import { entryTime, fromEntryDate, toEntryDate } from '@/utils/entryTime'

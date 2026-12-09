@@ -1,7 +1,7 @@
 <template>
   <v-dialog max-width="560px" :model-value="modelValue" @update:model-value="$emit('update:modelValue', $event)">
     <v-card rounded="xl">
-      <v-card-title class="d-flex align-center gap-2 text-h6 text-primary">
+      <v-card-title class="d-flex align-center gap-2 text-title-large text-primary">
         <v-icon icon="$mdi-alert-circle-outline" />
         {{ title }}
       </v-card-title>

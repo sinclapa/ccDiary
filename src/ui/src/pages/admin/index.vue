@@ -1,6 +1,6 @@
 <template>
   <v-container>
-    <h1 class="text-h5 mb-4">Access Requests</h1>
+    <h1 class="text-headline-small mb-4">Access Requests</h1>
     <v-progress-linear v-if="loading" color="primary" height="2" indeterminate />
     <v-tabs v-model="tab" color="primary">
       <v-tab value="pending">Pending</v-tab>
@@ -143,8 +143,8 @@
     >
       {{ feedbackMessage }}
       <div v-if="redeemUrl" class="mt-2">
-        <span class="text-body-2">Invitation link (share if email doesn't arrive):</span>
-        <a class="d-block text-body-2 text-truncate" :href="redeemUrl" rel="noopener" target="_blank">{{ redeemUrl }}</a>
+        <span class="text-body-medium">Invitation link (share if email doesn't arrive):</span>
+        <a class="d-block text-body-medium text-truncate" :href="redeemUrl" rel="noopener" target="_blank">{{ redeemUrl }}</a>
       </div>
     </v-alert>
   </v-container>

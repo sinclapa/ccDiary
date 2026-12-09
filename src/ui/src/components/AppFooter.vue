@@ -29,7 +29,7 @@
       </div>
 
       <div class="d-flex align-center justify-center w-100 footer-row">
-        <div class="text-body-2 text-disabled text-center">
+        <div class="text-body-medium text-disabled text-center">
           &copy; {{ (new Date()).getFullYear() }} Cooking Code. Designed by
           <a class="footer-copy-link" href="https://en.wikipedia.org/wiki/Human" rel="noopener noreferrer" target="_blank">Humans</a>
           built by
@@ -38,11 +38,11 @@
       </div>
 
       <div class="d-flex align-center justify-center w-100 footer-row--secondary">
-        <span class="text-caption text-disabled">{{ version }}</span>
+        <span class="text-body-small text-disabled">{{ version }}</span>
       </div>
 
       <div class="d-flex align-center justify-center w-100 footer-row--secondary">
-        <v-btn class="text-caption text-disabled cookie-pref-btn" size="x-small" variant="text" @click="openPreferences">
+        <v-btn class="text-body-small text-disabled cookie-pref-btn" size="x-small" variant="text" @click="openPreferences">
           Cookie preferences
         </v-btn>
       </div>
