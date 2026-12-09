@@ -86,58 +86,58 @@
 </script>
 
 <style scoped lang="sass">
-  .app-footer
-    border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity))
+.app-footer
+  border-top: 1px solid rgba(var(--v-border-color), var(--v-border-opacity))
 
-  .footer-inner
-    max-width: 1100px
-    width: 100%
-    margin: 0 auto
+.footer-inner
+  max-width: 1100px
+  width: 100%
+  margin: 0 auto
 
-  .footer-row
-    min-height: 28px
+.footer-row
+  min-height: 28px
 
-  .footer-row--secondary
-    min-height: 14px
-    padding-bottom: 3px
+.footer-row--secondary
+  min-height: 14px
+  padding-bottom: 3px
 
-  .social-link :deep(.v-icon)
-    color: rgba(var(--v-theme-on-background), var(--v-disabled-opacity))
-    text-decoration: none
-    transition: color .2s ease-in-out
+.social-link :deep(.v-icon)
+  color: rgba(var(--v-theme-on-background), var(--v-disabled-opacity))
+  text-decoration: none
+  transition: color .2s ease-in-out
 
-    &:hover
-      color: rgb(var(--v-theme-primary))
-
-  .brand-logo
-    height: 16px
-    width: auto
-
-  .brand-link
-    display: inline-flex !important
-    align-items: center
-    opacity: var(--v-disabled-opacity)
-    text-decoration: none
-    color: rgba(var(--v-theme-on-background), 1)
-    transition: opacity .2s ease-in-out, color .2s ease-in-out
-
-    &:hover
-      opacity: 1
-      color: rgb(var(--v-theme-primary))
-
-  // v-btn uppercases its label and strips the underline. The control was a plain link-styled
-  // <button> before it became a v-btn, and it sits in a row of sentence-case footer text —
-  // "COOKIE PREFERENCES" reads as a heading rather than the link it is.
-  .cookie-pref-btn
-    text-transform: none
-    letter-spacing: normal
-    text-decoration: underline
-
-  .footer-copy-link
+  &:hover
     color: rgb(var(--v-theme-primary))
-    text-decoration: none
 
-    &:hover
-      text-decoration: underline
+.brand-logo
+  height: 16px
+  width: auto
+
+.brand-link
+  display: inline-flex !important
+  align-items: center
+  opacity: var(--v-disabled-opacity)
+  text-decoration: none
+  color: rgba(var(--v-theme-on-background), 1)
+  transition: opacity .2s ease-in-out, color .2s ease-in-out
+
+  &:hover
+    opacity: 1
+    color: rgb(var(--v-theme-primary))
+
+// v-btn uppercases its label and strips the underline. The control was a plain link-styled
+// <button> before it became a v-btn, and it sits in a row of sentence-case footer text —
+// "COOKIE PREFERENCES" reads as a heading rather than the link it is.
+.cookie-pref-btn
+  text-transform: none
+  letter-spacing: normal
+  text-decoration: underline
+
+.footer-copy-link
+  color: rgb(var(--v-theme-primary))
+  text-decoration: none
+
+  &:hover
+    text-decoration: underline
 
 </style>
