@@ -484,6 +484,18 @@ describe('[id].vue', () => {
     expect((wrapper.vm as any).editedItem.location).toBe('')
   })
 
+  it('editItem starts a new entry on the date and at the location of the day\'s last entry', async () => {
+    const lastDate = new Date('1918-06-27T18:00:00Z');
+    (wrapper.vm as any).diaryEntries = [
+      new DiaryEntry(diaryId, new Date('1918-06-27T08:00:00Z'), 'Morning camp', 'First'),
+      new DiaryEntry(diaryId, lastDate, 'Evening camp', 'Last'),
+    ]
+    await (wrapper.vm as any).editItem()
+    expect((wrapper.vm as any).editedItem.date).toEqual(lastDate)
+    expect((wrapper.vm as any).editedItem.location).toBe('Evening camp')
+    expect((wrapper.vm as any).editedItem.diaryEntryId).toBeUndefined()
+  })
+
   it('resets editedItem after close', async () => {
     await (wrapper.vm as any).editItem(new DiaryEntry(diaryId, new Date(), 'Loc', 'Entry', { diaryEntryId: 'id' }))
     await (wrapper.vm as any).close()

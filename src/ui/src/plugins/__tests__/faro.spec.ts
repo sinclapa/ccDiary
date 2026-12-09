@@ -48,20 +48,12 @@ describe('initFaro', () => {
     localStorage.removeItem(FARO_CONSENT_KEY)
   })
 
-  it('does not initialize when VITE_FARO_URL is NOT_SET', () => {
-    vi.mocked(getAppConfigField).mockReturnValue('NOT_SET')
-    initFaro()
-    expect(mockInitializeFaro).not.toHaveBeenCalled()
-  })
-
-  it('does not initialize when VITE_FARO_URL is empty', () => {
-    vi.mocked(getAppConfigField).mockReturnValue('')
-    initFaro()
-    expect(mockInitializeFaro).not.toHaveBeenCalled()
-  })
-
-  it('does not initialize when VITE_FARO_URL is set but consent has not been given', () => {
-    vi.mocked(getAppConfigField).mockReturnValue('https://faro-collector.example.com/collect/abc123')
+  it.each([
+    ['VITE_FARO_URL is NOT_SET', 'NOT_SET'],
+    ['VITE_FARO_URL is empty', ''],
+    ['VITE_FARO_URL is set but consent has not been given', 'https://faro-collector.example.com/collect/abc123'],
+  ])('does not initialize when %s', (_, url) => {
+    vi.mocked(getAppConfigField).mockReturnValue(url)
     initFaro()
     expect(mockInitializeFaro).not.toHaveBeenCalled()
   })

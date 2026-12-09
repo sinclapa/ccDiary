@@ -393,28 +393,30 @@
     }
   }
 
-  const onAddEntry = async () => {
+  // These three only open a dialog, so the action covers the click and ends at once. Faro runs one
+  // user action at a time and cuts off an idle one by itself, so it cannot span the dialog.
+  const onAddEntry = () => {
     startFaroUserAction('diary-entry-add')
     try {
-      await editItem()
+      editItem()
     } finally {
       endFaroUserAction()
     }
   }
 
-  const onEditEntry = async (item: DiaryEntry) => {
+  const onEditEntry = (item: DiaryEntry) => {
     startFaroUserAction('diary-entry-edit')
     try {
-      await editItem(item)
+      editItem(item)
     } finally {
       endFaroUserAction()
     }
   }
 
-  const onDeleteEntry = async (item: DiaryEntry) => {
+  const onDeleteEntry = (item: DiaryEntry) => {
     startFaroUserAction('diary-entry-delete')
     try {
-      await deleteItem(item)
+      deleteItem(item)
     } finally {
       endFaroUserAction()
     }
@@ -522,12 +524,9 @@
   function editItem (item?: DiaryEntry) {
     if (item === undefined) {
       // the calendar and "now" are on the viewer's clock; an entry's date is the diarist's
-      let date = toEntryDate(selectedDate.value ?? new Date())
-      let location = ''
-      if (diaryEntries.value && diaryEntries.value.length > 0) {
-        date = diaryEntries.value[diaryEntries.value.length - 1].date
-        location = diaryEntries.value[diaryEntries.value.length - 1].location
-      }
+      const last = diaryEntries.value?.at(-1)
+      const date = last?.date ?? toEntryDate(selectedDate.value ?? new Date())
+      const location = last?.location ?? ''
       editedItem.value = new DiaryEntry(diaryId, date, location, '')
     } else {
       editedItem.value = { ...item }
