@@ -78,7 +78,9 @@
 
   const toggleTheme = () => {
     const next = isDark.value ? 'light' : 'dark'
-    theme.change(next)
+    // Vuetify 4 returns a promise that settles when a page transition ends; with none, the theme
+    // has already changed, so there is nothing to wait for.
+    void theme.change(next)
     saveTheme(next)
   }
 
