@@ -7,7 +7,7 @@
         height="2"
         indeterminate
       />
-      <div v-if="!loading && results && results.totalCount === 0" class="text-body-2 text-disabled pa-4">
+      <div v-if="!loading && results && results.totalCount === 0" class="text-body-medium text-disabled pa-4">
         No entries found for "{{ search }}"
       </div>
       <v-list v-else-if="results && results.items.length > 0" bg-color="transparent" lines="two">
@@ -19,7 +19,7 @@
           @click="$emit('select', entry)"
         >
           <template #prepend>
-            <div class="search-result-date text-caption text-primary">
+            <div class="search-result-date text-body-small text-primary">
               {{ dayjs(entry.date).format('ddd D MMM YYYY') }}<br>{{ dayjs(entry.date).format('HH:mm') }}
             </div>
           </template>

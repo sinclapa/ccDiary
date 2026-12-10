@@ -8,7 +8,7 @@
     />
 
     <div class="d-flex align-center gap-2 mb-4">
-      <h1 class="text-h5">Diaries</h1>
+      <h1 class="text-headline-small">Diaries</h1>
       <v-spacer />
       <div class="d-flex align-center mr-3">
         <v-expand-x-transition>

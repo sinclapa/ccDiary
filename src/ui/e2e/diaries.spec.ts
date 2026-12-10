@@ -90,6 +90,22 @@ test.describe('Diary detail page', () => {
     await gotoDiaryDetail(page, ww1DiaryId)
   })
 
+  test('calendar day buttons show their day of the month', async ({ page }) => {
+    await gotoDiaryDetail(page, ww1DiaryId)
+    // The page draws each day itself (the #day slot), so the number is ours to render. Each
+    // button's id ends in its ISO date, which says which number it should show.
+    const dayButtons = page.locator('.v-date-picker .v-date-picker-month__day-btn')
+    await expect(dayButtons.first()).toBeVisible()
+    const days = await dayButtons.evaluateAll(buttons => buttons.map(button => ({
+      shown: button.textContent?.trim() ?? '',
+      expected: String(Number(/-day-\d{4}-\d{2}-(\d{2})$/.exec(button.id)?.[1])),
+    })))
+    expect(days.length).toBeGreaterThanOrEqual(28)
+    for (const day of days) {
+      expect(day.shown).toBe(day.expected)
+    }
+  })
+
   test('shows diary title and author', async ({ page }) => {
     await gotoDiaryDetail(page, ww1DiaryId)
     await expect(page.locator('.title')).not.toBeEmpty()

@@ -5,11 +5,11 @@
     </div>
     <div v-else-if="status === 'not-found'" class="map-component-placeholder journey-not-found" :style="heightStyle">
       <v-icon color="grey">$mdi-map-marker-off</v-icon>
-      <span class="text-caption text-grey">Location not found</span>
+      <span class="text-body-small text-grey">Location not found</span>
     </div>
     <div v-else-if="status === 'error'" class="map-component-placeholder journey-error" :style="heightStyle">
       <v-icon color="grey">$mdi-map-off</v-icon>
-      <span class="text-caption text-grey">Map unavailable</span>
+      <span class="text-body-small text-grey">Map unavailable</span>
     </div>
     <div
       ref="mapContainer"

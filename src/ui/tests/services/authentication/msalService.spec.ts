@@ -60,7 +60,7 @@ describe('msalService', () => {
 
   it('login: falls back to loginRedirect when popup is blocked', async () => {
     const { BrowserAuthError } = await import('@azure/msal-browser')
-    const blockedError = new BrowserAuthError('popup_window_error')
+    const blockedError = new BrowserAuthError('popup_window_error', 'test-correlation-id')
     vi.spyOn(msalInstance, 'loginPopup').mockRejectedValue(blockedError)
     const redirectSpy = vi.spyOn(msalInstance, 'loginRedirect').mockResolvedValue(undefined)
     await service.login()
@@ -81,12 +81,16 @@ describe('msalService', () => {
   })
 
   it('logout: performs local-only logout and sets state', async () => {
-    const spy = vi.spyOn(msalInstance, 'logoutRedirect').mockResolvedValue(undefined)
+    const clear = vi.spyOn(msalInstance, 'clearCache').mockResolvedValue(undefined)
+    const redirect = vi.spyOn(msalInstance, 'logoutRedirect')
+    state.isAuthenticated = true
     await service.logout()
-    const callArg = spy.mock.calls[0][0] as { onRedirectNavigate?: () => boolean }
-    expect(callArg.onRedirectNavigate?.()).toBe(false)
+    expect(clear).toHaveBeenCalledOnce()
+    // local-only: the browser is never sent to Microsoft's sign-out page
+    expect(redirect).not.toHaveBeenCalled()
     expect(state.isAuthenticated).toBe(false)
-    spy.mockRestore()
+    clear.mockRestore()
+    redirect.mockRestore()
   })
 
   it('logout: throws if msalInstance is missing', async () => {

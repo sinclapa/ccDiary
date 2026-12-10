@@ -6,6 +6,7 @@
 
 // Styles
 import 'vuetify/styles'
+import '@/styles/legacy-reset.css'
 
 // Composables
 import { createVuetify } from 'vuetify'
@@ -112,6 +113,9 @@ export default createVuetify({
           background: '#0f0f12',
           surface: '#18181f',
           'surface-variant': '#1e1e2a',
+          // Set with surface-variant: Vuetify's default assumes its own, light, surface-variant.
+          // The date picker marks the selected day in this pair.
+          'on-surface-variant': '#ededf5',
           primary: '#ff6b35',
           'primary-darken-1': '#e05520',
           secondary: '#7c5cbf',
@@ -123,12 +127,19 @@ export default createVuetify({
           background: '#f6f6fb',
           surface: '#ffffff',
           'surface-variant': '#ededf5',
+          // Set with surface-variant: Vuetify's default assumes its own, dark, surface-variant.
+          'on-surface-variant': '#1e1e2a',
           primary: '#e05520',
           'primary-darken-1': '#c04010',
           secondary: '#6b4db0',
         },
       },
     },
+  },
+  // Vuetify 3's breakpoints, which 4 lowered. styles/settings.scss sets the same numbers for the
+  // CSS side; keep the two in step.
+  display: {
+    thresholds: { xs: 0, sm: 600, md: 960, lg: 1280, xl: 1920, xxl: 2560 },
   },
   locale: {
     locale: 'en',
