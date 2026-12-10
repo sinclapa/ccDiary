@@ -443,15 +443,18 @@ Write-Output "  keyVaultName = $keyVaultName"
 
 Write-Host "Configuring Entra App Registration..." -ForegroundColor Cyan
 
-# Build SPA URIs array - add custom domain if configured for prod
+# Build SPA URIs array - add custom domain if configured for prod. Each site origin gets its root and
+# redirect.html, MSAL's redirect bridge, which receives the UI's sign-in responses.
 $spaUris = @(
     "https://${staticSiteUrl}/",
+    "https://${staticSiteUrl}/redirect.html",
     # Swagger is served by the function app in every environment, and its OAuth flow redirects back
     # to the host it was loaded from.
     "https://${functionAppUrl}/swagger/oauth2-redirect.html"
 )
 if (-not [string]::IsNullOrWhiteSpace($externalDomainName)) {
     $spaUris += "https://${externalDomainName}/"
+    $spaUris += "https://${externalDomainName}/redirect.html"
     Write-Host "  Adding custom domain to SPA URIs: https://${externalDomainName}/" -ForegroundColor Gray
 }
 

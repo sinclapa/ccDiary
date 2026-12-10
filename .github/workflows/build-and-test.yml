@@ -468,12 +468,14 @@ jobs:
           CURRENT=$(curl -s -H "Authorization: Bearer $TOKEN" "https://graph.microsoft.com/v1.0/applications/$ENTRA_APP_OBJECT_ID")
           URIS_JSON=$(echo "$CURRENT" | jq '.spa.redirectUris // []')
 
-          # If the preview URL already exists, do nothing
-          EXISTS=$(echo "$URIS_JSON" | jq --arg url "$PREVIEW_URL" 'index($url) != null')
-          if [ "$EXISTS" = "true" ]; then
-            echo "Redirect URI already present"
+          # The preview's root and redirect.html, MSAL's redirect bridge, where the UI's sign-in
+          # responses arrive. The cleanup workflow removes the same pair.
+          WANTED=$(jq -n --arg url "$PREVIEW_URL" '[$url, ($url | rtrimstr("/")) + "/redirect.html"]')
+          MISSING=$(jq -n --argjson have "$URIS_JSON" --argjson want "$WANTED" '$want - $have')
+          if [ "$(echo "$MISSING" | jq 'length')" = "0" ]; then
+            echo "Redirect URIs already present"
           else
-            UPDATED=$(echo "$URIS_JSON" | jq --arg url "$PREVIEW_URL" '. + [$url]')
+            UPDATED=$(jq -n --argjson have "$URIS_JSON" --argjson add "$MISSING" '$have + $add')
             # Patch application with the new redirect URI list
             PATCH_BODY=$(jq -n --argjson arr "$UPDATED" '{spa: {redirectUris: $arr}}')
             curl -s -X PATCH \

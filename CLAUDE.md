@@ -107,6 +107,12 @@ Consequences: **optional features are gated on `!== 'NOT_SET'`** (e.g. Faro in `
 
 Locally, Vite modes supply the values: `.env.dev` (`npm run dev`, API on `https://localhost:7183`) and `.env.devcompose` (`npm run devcompose`, API on `:7184`). Secrets live in the gitignored `.env.*.local` files.
 
+### Sign-in responses land on a bridge page, not the app
+
+MSAL 5 sends every sign-in response to `redirect.html`, a second Vite entry (`src/redirect.ts`) that only calls `broadcastResponseToMainFrame()`. That hands a popup sign-in or a silent renewal back to the window that started it, and sends the redirect fallback (popups blocked) back to the page it left. `msalConfig.ts` sets `redirectUri` to `<origin>/redirect.html`.
+
+**Every origin the site is served from must list that URI in its Entra app registration**, beside the root. A missing one fails sign-in with `AADSTS50011` (redirect URI mismatch). `buildInfrastructure.ps1` registers it for the static site and the custom domain, `setuplocal.ps1` for `localhost:8080`, and the PR preview step in `build-and-test.yml` for each preview, which `entra-cleanup.yml` removes again. A new hostname (another custom domain, say) needs both URIs.
+
 ### Map / journey feature is proxied and cached server-side
 
 Diary entries can pin a location (`MapLocation`, `ShowMap`) or draw a journey (`FromLocation`/`ToLocation`, `ShowJourney`, `JourneyMode`). The browser never calls OSM services directly — `MapTileController` proxies them so the app can set a compliant User-Agent (the named `"MapTileProxy"` HttpClient) and cache responses in SQL:

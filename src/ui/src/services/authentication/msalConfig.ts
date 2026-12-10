@@ -6,18 +6,15 @@ export const msalConfig: Configuration = {
   auth: {
     clientId: getAppConfigField('VITE_CLIENT_ID'),
     authority: 'https://login.microsoftonline.com/' + getAppConfigField('VITE_TENANT_ID'),
-    redirectUri: globalThis.location.origin,
+    // MSAL 5's redirect bridge (redirect.html, src/redirect.ts) receives every sign-in response:
+    // popup, silent renewal and the redirect fallback. Entra must list this URI for each origin
+    // the site is served from; buildInfrastructure.ps1, setuplocal.ps1 and the PR preview step
+    // register it beside the site root.
+    redirectUri: `${globalThis.location.origin}/redirect.html`,
     postLogoutRedirectUri: globalThis.location.origin,
   },
   cache: {
     cacheLocation: 'sessionStorage',
-  },
-  system: {
-    // MSAL 5 expects popups and silent iframes to land on a "redirect bridge" page that posts
-    // the response back. The app's redirect URI is the site root, as registered in Entra for every
-    // environment and PR preview, so this keeps v3's behaviour: the opener polls the popup's URL.
-    // Moving to a bridge page means registering a new redirect URI everywhere first.
-    enableLegacyPolling: true,
   },
 }
 

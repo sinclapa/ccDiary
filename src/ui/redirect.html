@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <!-- Entra returns the sign-in response in this page's URL; never send it on as a referrer. -->
+    <meta name="referrer" content="no-referrer" />
+    <title>Signing in…</title>
+</head>
+
+<body>
+    <!--
+      MSAL's redirect bridge, registered in Entra as the app's SPA redirect URI (see
+      src/redirect.ts). It is its own page so that a popup or silent-renewal iframe does not boot
+      the whole app just to hand a response back.
+    -->
+    <script type="module" src="/src/redirect.ts"></script>
+</body>
+
+</html>
