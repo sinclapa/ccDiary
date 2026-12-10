@@ -55,7 +55,8 @@ describe('vuetify plugin', () => {
   // text. A theme that changes one without the other leaves the number unreadable.
   it.each(['light', 'dark'])('%s theme keeps text on surface-variant readable', name => {
     const colors = vuetify.theme.themes.value[name].colors
-    expect(contrastRatio(colors['surface-variant'], colors['on-surface-variant'])).toBeGreaterThanOrEqual(4.5)
+    // Vuetify types theme colours loosely (Color); the theme stores them as #rrggbb strings.
+    expect(contrastRatio(String(colors['surface-variant']), String(colors['on-surface-variant']))).toBeGreaterThanOrEqual(4.5)
   })
 })
 
