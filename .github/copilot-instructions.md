@@ -148,6 +148,8 @@ Deploying is not `az functionapp deploy` — that endpoint rejects this package 
 Per environment: run `buildInfrastructure.ps1 -EnvironmentParam <env>`, then deploy the package (upload `released-package.zip`, `syncfunctiontriggers`, restart), then let CI redeploy that environment's UI — `API_URL` is baked into `config.js` at deploy time, so the site keeps calling the Container App until then. That last step is the actual switch, and redeploying the UI against the Container App URL is the rollback. For prod, run the infrastructure and deploy the package *before* merging the change that needs it: a merge that passes staging deploys prod automatically.
 
 
+**Data Protection keys are not persisted, on purpose.** The API authenticates with bearer tokens only (no cookies, sessions or antiforgery), so nothing it issues depends on those keys, and `Program.cs` already uses `UseEphemeralDataProtectionProvider()`. The default file key store still warns on every instance start that `~/.aspnet/DataProtection-Keys` may not outlive the container, so `Program.cs` raises that one logger (`FileSystemXmlRepository`) to Error. **Adding a cookie-based feature changes this**: persist the keys (blob storage, protected with Key Vault) first, or every restart or scale-out signs everyone out.
+
 The reason for this hosting is cold start: ~23 s median on Container Apps, 13–22 s of it Azure scheduling a pod, pulling the image and building a sandbox, against ~3.6 s measured on Flex Consumption. Rolling back a bad deploy means uploading a previous release's `func-package.zip`, syncing triggers and restarting; the Container Apps were removed once all three environments were stable.
 
 #### Sign-in responses land on a bridge page, not the app
