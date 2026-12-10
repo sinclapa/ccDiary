@@ -57,6 +57,12 @@ var loggerConfiguration = new LoggerConfiguration()
     .MinimumLevel.Debug()
     .MinimumLevel.Override("Microsoft", LogEventLevel.Warning)
     .MinimumLevel.Override("System", LogEventLevel.Warning)
+
+    // On every instance start the default key store warns that keys under ~/.aspnet may not
+    // outlive the container. Nothing here uses Data Protection (bearer tokens only, no cookies,
+    // sessions or antiforgery) and the provider is ephemeral anyway, so the warning is noise.
+    // Errors still log. If the app ever adds cookie-based features, persist the keys instead.
+    .MinimumLevel.Override("Microsoft.AspNetCore.DataProtection.Repositories.FileSystemXmlRepository", LogEventLevel.Error)
     .Enrich.FromLogContext()
     .WriteTo.Console(formatProvider: CultureInfo.InvariantCulture)
     .WriteTo.OpenTelemetry(o => OpenTelemetryExtensions.ConfigureSerilogOtelSink(o, builder.Configuration), ignoreEnvironment: true)
