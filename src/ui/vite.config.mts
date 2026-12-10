@@ -79,6 +79,15 @@ export default defineConfig({
       '.vue',
     ],
   },
+  build: {
+    rolldownOptions: {
+      // redirect.html is MSAL's redirect bridge: a second, tiny page beside the app.
+      input: {
+        main: path.resolve(import.meta.dirname, 'index.html'),
+        redirect: path.resolve(import.meta.dirname, 'redirect.html'),
+      },
+    },
+  },
   server: {
     port: 8080,
     strictPort: true,

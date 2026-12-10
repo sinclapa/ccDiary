@@ -150,6 +150,12 @@ Per environment: run `buildInfrastructure.ps1 -EnvironmentParam <env>`, then dep
 
 The reason for this hosting is cold start: ~23 s median on Container Apps, 13–22 s of it Azure scheduling a pod, pulling the image and building a sandbox, against ~3.6 s measured on Flex Consumption. Rolling back a bad deploy means uploading a previous release's `func-package.zip`, syncing triggers and restarting; the Container Apps were removed once all three environments were stable.
 
+#### Sign-in responses land on a bridge page, not the app
+
+MSAL 5 sends every sign-in response to `redirect.html`, a second Vite entry (`src/redirect.ts`) that only calls `broadcastResponseToMainFrame()`. That hands a popup sign-in or a silent renewal back to the window that started it, and sends the redirect fallback (popups blocked) back to the page it left. `msalConfig.ts` sets `redirectUri` to `<origin>/redirect.html`.
+
+**Every origin the site is served from must list that URI in its Entra app registration**, beside the root. A missing one fails sign-in with `AADSTS50011` (redirect URI mismatch). `buildInfrastructure.ps1` registers it for the static site and the custom domain, `setuplocal.ps1` for `localhost:8080`, and the PR preview step in `build-and-test.yml` for each preview, which `entra-cleanup.yml` removes again. A new hostname (another custom domain, say) needs both URIs.
+
 #### Windows shell hazard
 
 `az` is a batch file, so cmd.exe re-parses the command line after PowerShell strips the quotes. Values containing `|`, `&` or `()` break and are not reliably escapable — passing plainly is rejected, and embedded quotes can return exit 0 while doing nothing. Secrets travel in the deployment parameter file (BOM-less UTF-8), and `--query` expressions avoid parentheses.

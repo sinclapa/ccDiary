@@ -60,8 +60,9 @@ jobs:
           CURRENT=$(curl -s -H "Authorization: Bearer $TOKEN" "https://graph.microsoft.com/v1.0/applications/$ENTRA_APP_OBJECT_ID")
           URIS_JSON=$(echo "$CURRENT" | jq '.spa.redirectUris // []')
 
-          # Remove the preview URL if present
-          FILTERED=$(echo "$URIS_JSON" | jq --arg url "$PREVIEW_URL" 'map(select(. != $url))')
+          # Remove the preview's root and its redirect.html bridge, as the deploy step added them
+          FILTERED=$(echo "$URIS_JSON" | jq --arg url "$PREVIEW_URL" \
+            '(($url | rtrimstr("/")) + "/redirect.html") as $bridge | map(select(. != $url and . != $bridge))')
 
           # Patch back the filtered list
           PATCH_BODY=$(jq -n --argjson arr "$FILTERED" '{spa: {redirectUris: $arr}}')

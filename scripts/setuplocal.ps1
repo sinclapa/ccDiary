@@ -79,7 +79,7 @@ else {
 
 $entraOut = & "$PSScriptRoot/entraSetup.ps1" `
     -AppName "ccdiary-local-$machineName" `
-    -spaUris @("$baseUrlApi/swagger/oauth2-redirect.html", "$baseUrlApiAlt/swagger/oauth2-redirect.html", "$baseUrlUI/") `
+    -spaUris @("$baseUrlApi/swagger/oauth2-redirect.html", "$baseUrlApiAlt/swagger/oauth2-redirect.html", "$baseUrlUI/", "$baseUrlUI/redirect.html") `
     -webUris @("$baseUrlApi/", "$baseUrlApiAlt/") `
     -resourceGroupId $machineName `
     -CreateClientSecret
