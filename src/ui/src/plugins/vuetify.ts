@@ -113,6 +113,9 @@ export default createVuetify({
           background: '#0f0f12',
           surface: '#18181f',
           'surface-variant': '#1e1e2a',
+          // Set with surface-variant: Vuetify's default assumes its own, light, surface-variant.
+          // The date picker marks the selected day in this pair.
+          'on-surface-variant': '#ededf5',
           primary: '#ff6b35',
           'primary-darken-1': '#e05520',
           secondary: '#7c5cbf',
@@ -124,6 +127,8 @@ export default createVuetify({
           background: '#f6f6fb',
           surface: '#ffffff',
           'surface-variant': '#ededf5',
+          // Set with surface-variant: Vuetify's default assumes its own, dark, surface-variant.
+          'on-surface-variant': '#1e1e2a',
           primary: '#e05520',
           'primary-darken-1': '#c04010',
           secondary: '#6b4db0',

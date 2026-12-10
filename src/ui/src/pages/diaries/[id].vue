@@ -100,7 +100,9 @@
             </template>
             <template #day="{ item, props }">
               <div class="diary-day-content">
-                <v-btn v-bind="props" :color="item.isoDate === selectedDateIso ? 'primary' : undefined" />
+                <v-btn v-bind="props" :color="item.isoDate === selectedDateIso ? 'primary' : undefined">
+                  {{ item.localized }}
+                </v-btn>
                 <span v-if="hasDiaryEntryOnDate(item.isoDate)" class="diary-day-marker" />
               </div>
             </template>
