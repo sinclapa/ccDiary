@@ -30,7 +30,13 @@
       <v-card-title class="text-h5 text-wrap">You're in</v-card-title>
       <v-card-text class="text-body-1">
         <p class="mb-4">Welcome to ccDiary, {{ state.user?.name || 'and thanks for joining' }}. You can now create and edit diaries.</p>
-        <v-btn id="welcome-diaries" block color="primary" size="x-large" to="/diaries">Go to diaries</v-btn>
+        <v-btn
+          id="welcome-diaries"
+          block
+          color="primary"
+          size="x-large"
+          to="/diaries"
+        >Go to diaries</v-btn>
       </v-card-text>
     </v-card>
 
