@@ -13,7 +13,8 @@ permissions:
 
 jobs:
   cleanup-pr:
-    if: github.event.pull_request.merged == true
+    # Every closed PR, merged or not: a preview is deployed and registered in Entra either way,
+    # and limiting this to merges left the previews of abandoned PRs registered indefinitely.
     runs-on: ubuntu-latest
 
     environment: dev
