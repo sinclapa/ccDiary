@@ -175,10 +175,10 @@ test('brand link points to cookingcode.com with correct attributes', () => {
   expect(brandLink.attributes('target')).toBe('_blank')
 })
 
-test('hides the Swagger and API links from anyone who is not an admin', () => {
+test('hides the GitHub, Swagger and API links from anyone who is not an admin', () => {
   vi.mocked(getAppConfigField).mockReturnValue('https://api.example.test/')
   const titles = linkTitles(mountFooter())
-  expect(titles).toContain('GitHub')
+  expect(titles).not.toContain('GitHub')
   expect(titles).not.toContain('Swagger API')
   expect(titles.some(t => t?.startsWith('API '))).toBe(false)
 })
@@ -186,14 +186,17 @@ test('hides the Swagger and API links from anyone who is not an admin', () => {
 test('hides them from a contributor too', () => {
   vi.mocked(getAppConfigField).mockReturnValue('https://api.example.test/')
   useAuthStore().appUser = { role: 'diary-contributor' } as any
-  expect(linkTitles(mountFooter())).not.toContain('Swagger API')
+  const titles = linkTitles(mountFooter())
+  expect(titles).not.toContain('GitHub')
+  expect(titles).not.toContain('Swagger API')
 })
 
-test('shows the Swagger and API links to an admin', () => {
+test('shows the GitHub, Swagger and API links to an admin', () => {
   vi.mocked(getAppConfigField).mockReturnValue('https://api.example.test/')
   useAuthStore().appUser = { role: 'diary-admin' } as any
   const wrapper = mountFooter()
   expect(linkTitles(wrapper)).toContain('Swagger API')
+  expect(wrapper.find('a.social-link[title="GitHub"]').attributes('href')).toBe('https://github.com/sinclapa/ccDiary')
   expect(wrapper.find('a.social-link[title="Swagger API"]').attributes('href')).toBe('https://api.example.test/swagger')
   expect(wrapper.find('a.social-link[title="API https://api.example.test/"]').exists()).toBe(true)
 })

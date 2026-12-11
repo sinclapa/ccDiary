@@ -63,6 +63,7 @@
       title: 'GitHub',
       icon: '$mdi-github',
       href: 'https://github.com/sinclapa/ccDiary',
+      adminOnly: true,
     },
     {
       title: 'Swagger API',
@@ -78,7 +79,7 @@
     },
   ]
 
-  // The API's own pages are for whoever looks after the diary, not its readers.
+  // The source code and the API's own pages are for whoever looks after the diary, not its readers.
   const authStore = useAuthStore()
   const visibleItems = computed(() => items.filter(item => !item.adminOnly || authStore.isAdmin))
 
