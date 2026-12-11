@@ -91,6 +91,8 @@ A user with no `AppUser` row is authenticated but role-less — they can read bu
 
 Admins manage users on the admin page's Users tab (`Admin/Users`, `Admin/SetRole/{userId}`, `Admin/RemoveUser/{userId}`). An admin cannot change their own role or remove themselves, which is also what guarantees at least one admin remains. **Removing a user also moves their approved requests to Declined** (`RevokeApprovalsAsync`): first sign-in admits anyone with an approved request for their address, so deleting only the `AppUser` row would let them straight back in. The email claim row is kept, so a fresh approval re-admits that same account. Removal does not delete their diaries or their Entra guest account.
 
+Each admin tab has its own address (`/admin/pending`, `/admin/approved`, `/admin/declined`, `/admin/users`; plain `/admin` is Pending), from the optional-parameter page `pages/admin/[[tab]].vue`. A link opened in a new tab arrives before the role is known, because MSAL starts up and the role is fetched in `AppHeader`, which renders only after the first navigation. So the router guard turns non-admins away only once `authStore.roleResolved` is true: set by a role lookup that succeeded or by `setSignedOut()` (not by one the API could not answer). Until then the page waits for the role itself and sends anyone who is not an admin home. A guard that checked `isAdmin` alone bounced every deep link to `/`.
+
 `UserService.SeedBootstrapAdminAsync()` runs once at startup to create the first admin. Note: personal Microsoft accounts get a different OID in issued JWTs than `az ad signed-in-user show` reports — decode a real token to get the seed OID.
 
 ### Enum serialization is kebab-case across the wire

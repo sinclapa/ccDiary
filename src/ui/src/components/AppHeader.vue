@@ -222,7 +222,7 @@
   }
 
   const handleLogout = async () => {
-    authStore.clearAppUser()
+    authStore.setSignedOut()
     if (router.currentRoute.value.path.startsWith('/admin')) {
       await router.replace('/')
     }
@@ -252,6 +252,8 @@
     registerAuthorizationHeaderInterceptor()
     if (state.isAuthenticated) {
       await authStore.fetchAppUser()
+    } else {
+      authStore.setSignedOut()
     }
   })
 

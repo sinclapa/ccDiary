@@ -1,5 +1,5 @@
 <template>
-  <v-container>
+  <v-container v-if="authStore.isAdmin">
     <h1 class="text-headline-small mb-4">Admin</h1>
     <v-tabs v-model="tab" color="primary">
       <v-tab value="pending">Pending</v-tab>
@@ -303,10 +303,15 @@
       </div>
     </v-alert>
   </v-container>
+  <!-- Opened straight from a link, the page arrives before the role is known. -->
+  <v-container v-else id="admin-checking">
+    <v-progress-linear color="primary" height="2" indeterminate />
+  </v-container>
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, reactive, ref, watch } from 'vue'
+  import { computed, reactive, ref, watch } from 'vue'
+  import { useRoute, useRouter } from 'vue-router'
   import type { AccessRequest } from '@/services/models/accessRequest'
   import type { AppUser, AppUserRole } from '@/services/models/appUser'
   import {
@@ -323,20 +328,41 @@
 
   const loading = ref(false)
   const requests = ref<AccessRequest[]>([])
-  const tab = ref('pending')
   const processingId = ref<string | null>(null)
   const feedbackMessage = ref('')
   const feedbackType = ref<'success' | 'error'>('success')
   const redeemUrl = ref<string | null>(null)
   type Tab = 'pending' | 'approved' | 'declined' | 'users'
+  const tabs: readonly Tab[] = ['pending', 'approved', 'declined', 'users']
+  const isTab = (value: unknown): value is Tab => tabs.includes(value as Tab)
+
+  // Each tab has its own address (/admin/users and so on), so a link or a reload opens the same
+  // tab and the back button steps between tabs. Plain /admin is the pending tab.
+  const route = useRoute('/admin/[[tab]]')
+  const router = useRouter()
+  const routeTab = (): Tab => {
+    const value = route.params.tab
+    return isTab(value) ? value : 'pending'
+  }
+  const tab = ref<Tab>(routeTab())
+  watch(() => route.params.tab, value => {
+    if (value !== undefined && value !== '' && !isTab(value)) {
+      void router.replace('/admin')
+      return
+    }
+    tab.value = routeTab()
+  }, { immediate: true })
+  watch(tab, value => {
+    if (value !== routeTab()) void router.push(`/admin/${value}`)
+  })
 
   // Each tab keeps its own search: one term carried across tabs read as if the users list were
   // being searched for access requests.
   const searches = reactive<Record<Tab, string | null>>({ pending: '', approved: '', declined: '', users: '' })
   const search = computed({
-    get: () => searches[tab.value as Tab] ?? '',
+    get: () => searches[tab.value] ?? '',
     set: (value: string | null) => {
-      searches[tab.value as Tab] = value
+      searches[tab.value] = value
     },
   })
   const searchLabel = computed(() => tab.value === 'users'
@@ -679,7 +705,20 @@
 
   watch(tab, clearFeedback)
 
-  onMounted(load)
+  // Opened straight from a link, the role is still being looked up when the page loads, so the
+  // router lets it through and the page waits: it loads once the user turns out to be an admin
+  // and sends anyone else home.
+  let loaded = false
+  watch([() => authStore.isAdmin, () => authStore.roleResolved], ([admin, resolved]) => {
+    if (admin) {
+      if (!loaded) {
+        loaded = true
+        void load()
+      }
+    } else if (resolved) {
+      void router.replace('/')
+    }
+  }, { immediate: true })
 </script>
 
 <style scoped>

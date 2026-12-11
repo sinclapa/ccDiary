@@ -2,7 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, type MockInstance, vi } fr
 import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import vuetify from '@/../tests/plugins/vuetify-test-plugin'
-import Component from '@/pages/admin/index.vue'
+import { createMemoryHistory, createRouter, type Router } from 'vue-router'
+import Component from '@/pages/admin/[[tab]].vue'
 import {
   approveRequest,
   declineRequest,
@@ -38,13 +39,29 @@ const mockRequest: AccessRequest = {
   requestedAt: '2024-01-15T00:00:00Z',
 }
 
-describe('admin/index.vue', () => {
+describe('admin/[[tab]].vue', () => {
   let wrapper: VueWrapper
+  let router: Router
+
+  const admin: AppUser = { userId: 'u-admin', displayName: 'Ada Admin', email: 'ada@example.com', role: 'diary-admin', entraObjectId: 'oid-admin' }
+
+  const makeRouter = () => createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/', component: { template: '<div />' } },
+      { path: '/admin/:tab?', component: Component },
+    ],
+  })
+
+  const mountPage = (options: { attachTo?: HTMLElement } = {}) =>
+    mount(Component, { ...options, global: { plugins: [vuetify, router] } })
   let clipboardSpy: MockInstance
 
   beforeEach(() => {
     setActivePinia(createPinia())
     vi.clearAllMocks()
+    useAuthStore().appUser = admin
+    router = makeRouter()
     clipboardSpy = vi.fn()
     Object.defineProperty(navigator, 'clipboard', {
       value: { writeText: clipboardSpy },
@@ -58,7 +75,7 @@ describe('admin/index.vue', () => {
     vi.mocked(getUsers).mockResolvedValue([])
     vi.mocked(setUserRole).mockResolvedValue({ ok: true, message: null })
     vi.mocked(removeUser).mockResolvedValue({ ok: true, message: null })
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
   })
 
   afterEach(() => {
@@ -82,7 +99,7 @@ describe('admin/index.vue', () => {
   it('shows no data text when no requests are returned', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     expect(wrapper.text()).toContain('No pending access requests')
   })
@@ -169,7 +186,7 @@ describe('admin/index.vue', () => {
   it('shows copy button for approved requests', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -179,7 +196,7 @@ describe('admin/index.vue', () => {
   it('calls deleteRequest when delete button is clicked on an approved entry', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -191,7 +208,7 @@ describe('admin/index.vue', () => {
   it('shows success feedback after deleting an approved entry', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -204,7 +221,7 @@ describe('admin/index.vue', () => {
     vi.mocked(deleteRequest).mockResolvedValue(false)
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -216,7 +233,7 @@ describe('admin/index.vue', () => {
   it('copies the invite link to the clipboard when the copy button is clicked', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -227,7 +244,7 @@ describe('admin/index.vue', () => {
   it('calls resendInvitation when resend button is clicked on an approved entry', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -239,7 +256,7 @@ describe('admin/index.vue', () => {
   it('shows success feedback after resend', async () => {
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -252,7 +269,7 @@ describe('admin/index.vue', () => {
     vi.mocked(resendInvitation).mockResolvedValue({ ok: true, redeemUrl: 'https://ms.example/invite/xyz' })
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -265,7 +282,7 @@ describe('admin/index.vue', () => {
     vi.mocked(resendInvitation).mockResolvedValue({ ok: false, redeemUrl: null })
     vi.mocked(getAllRequests).mockResolvedValue([mockApprovedRequest])
     wrapper.unmount()
-    wrapper = mount(Component, { global: { plugins: [vuetify] } })
+    wrapper = mountPage()
     await flushPromises()
     ;(wrapper.vm as any).tab = 'approved'
     await flushPromises()
@@ -289,7 +306,7 @@ describe('admin/index.vue', () => {
       wrapper.unmount()
       document.body.innerHTML = ''
       vi.mocked(getAllRequests).mockResolvedValue(items)
-      wrapper = mount(Component, { attachTo: document.body, global: { plugins: [vuetify] } })
+      wrapper = mountPage({ attachTo: document.body })
       await flushPromises()
     }
 
@@ -572,6 +589,96 @@ describe('admin/index.vue', () => {
     })
   })
 
+  describe('tab addresses', () => {
+    const remountAt = async (path: string) => {
+      wrapper.unmount()
+      await router.push(path)
+      wrapper = mountPage()
+      await flushPromises()
+    }
+
+    const activeTab = () => wrapper.find('.v-tab--selected').text()
+
+    it('opens the tab named in the address', async () => {
+      await remountAt('/admin/users')
+
+      expect(activeTab()).toBe('Users')
+      expect(wrapper.find('#request-search').attributes('aria-label')).toBe('Search users by name or email')
+    })
+
+    it('opens the pending tab at plain /admin', async () => {
+      await remountAt('/admin')
+
+      expect(activeTab()).toBe('Pending')
+    })
+
+    it('puts the chosen tab in the address', async () => {
+      await remountAt('/admin')
+
+      await wrapper.findAll('.v-tab')[2]!.trigger('click')
+      await flushPromises()
+
+      expect(router.currentRoute.value.fullPath).toBe('/admin/declined')
+    })
+
+    it('follows the address when it changes, as the back button does', async () => {
+      await remountAt('/admin/approved')
+
+      await router.push('/admin/users')
+      await flushPromises()
+
+      expect(activeTab()).toBe('Users')
+    })
+
+    it('sends an unknown tab to plain /admin', async () => {
+      await remountAt('/admin/nonsense')
+
+      expect(router.currentRoute.value.fullPath).toBe('/admin')
+      expect(activeTab()).toBe('Pending')
+    })
+  })
+
+  describe('opened before the role is known', () => {
+    const remountUnknown = async () => {
+      wrapper.unmount()
+      vi.mocked(getAllRequests).mockClear()
+      useAuthStore().clearAppUser()
+      await router.push('/admin/users')
+      wrapper = mountPage()
+      await flushPromises()
+    }
+
+    it('waits without loading anything', async () => {
+      await remountUnknown()
+
+      expect(wrapper.find('#admin-checking').exists()).toBe(true)
+      expect(wrapper.text()).not.toContain('Admin')
+      expect(getAllRequests).not.toHaveBeenCalled()
+    })
+
+    it('loads the tab once the user turns out to be an admin', async () => {
+      await remountUnknown()
+
+      useAuthStore().appUser = admin
+      useAuthStore().roleResolved = true
+      await flushPromises()
+
+      expect(getAllRequests).toHaveBeenCalledTimes(1)
+      expect(wrapper.find('.v-tab--selected').text()).toBe('Users')
+      expect(router.currentRoute.value.fullPath).toBe('/admin/users')
+    })
+
+    it('sends anyone else home', async () => {
+      await remountUnknown()
+
+      useAuthStore().setSignedOut()
+      await flushPromises()
+
+      expect(router.currentRoute.value.fullPath).toBe('/')
+      expect(getAllRequests).not.toHaveBeenCalled()
+    })
+  })
+
   describe('users tab', () => {
     const me: AppUser = { userId: 'u-me', displayName: 'Admin Me', email: 'me@example.com', role: 'diary-admin', entraObjectId: 'oid-me', createdAt: '2024-02-01T10:00:00Z' }
     const jane: AppUser = { userId: 'u-jane', displayName: 'Jane Writer', email: 'jane@example.com', role: 'diary-contributor', entraObjectId: 'oid-jane', createdAt: '2024-02-02T11:30:00Z' }
@@ -582,7 +689,7 @@ describe('admin/index.vue', () => {
       document.body.innerHTML = ''
       vi.mocked(getUsers).mockResolvedValue(list)
       useAuthStore().appUser = me
-      wrapper = mount(Component, { attachTo: document.body, global: { plugins: [vuetify] } })
+      wrapper = mountPage({ attachTo: document.body })
       await flushPromises()
       await wrapper.findAll('.v-tab')[3]!.trigger('click')
       await flushPromises()
