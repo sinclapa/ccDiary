@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { msalService } from '@/services/authentication/msalService'
+import { CHOOSE_ACCOUNT_KEY, msalService } from '@/services/authentication/msalService'
 import { msalInstance, state } from '@/services/authentication/msalConfig'
 
 vi.mock('@/utils/appConfig', () => ({
@@ -18,6 +18,10 @@ describe('msalService', () => {
     globalThis.fetch = vi.fn(() => Promise.resolve(new Response('ok')))
     state.isAuthenticated = false
     state.user = null
+    localStorage.clear()
+    // The active account lives in MSAL's browser cache, which the tests never initialise.
+    vi.spyOn(msalInstance, 'getActiveAccount').mockReturnValue(null)
+    vi.spyOn(msalInstance, 'setActiveAccount').mockImplementation(() => {})
   })
 
   afterEach(() => {
@@ -115,7 +119,7 @@ describe('msalService', () => {
     vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([])
     await service.handleRedirect()
     expect(state.isAuthenticated).toBe(false)
-    expect(state.user).toBeUndefined()
+    expect(state.user).toBeNull()
   })
 
   it('handleRedirect: returns preserved state path from redirect result', async () => {
@@ -266,5 +270,111 @@ describe('msalService', () => {
     expect(headers.get('traceparent')).toBe('00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01')
     expect(headers.get('tracestate')).toBe('vendor=value')
     expect(headers.get('baggage')).toBe('k=v')
+  })
+
+  describe('choosing an account', () => {
+    const jane = { homeAccountId: 'jane', name: 'Jane Doe', username: 'jane@example.com' }
+    const sam = { homeAccountId: 'sam', name: 'Sam Example', username: 'sam@example.com' }
+
+    it('signs in without the picker by default', async () => {
+      const popup = vi.spyOn(msalInstance, 'loginPopup').mockResolvedValue({ account: jane } as any)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane] as any)
+      await service.login()
+      expect(popup.mock.calls[0]![0]!.prompt).toBeUndefined()
+    })
+
+    it('asks Microsoft for the picker when switching account', async () => {
+      const popup = vi.spyOn(msalInstance, 'loginPopup').mockResolvedValue({ account: sam } as any)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([sam] as any)
+      await service.login({ selectAccount: true })
+      expect(popup).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'select_account' }))
+    })
+
+    it('shows the picker on the first sign-in after signing out, then not again', async () => {
+      vi.spyOn(msalInstance, 'clearCache').mockResolvedValue(undefined)
+      vi.spyOn(console, 'log').mockImplementation(() => {})
+      await service.logout()
+      expect(localStorage.getItem(CHOOSE_ACCOUNT_KEY)).toBe('true')
+
+      const popup = vi.spyOn(msalInstance, 'loginPopup').mockResolvedValue({ account: jane } as any)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane] as any)
+      await service.login()
+      expect(popup.mock.calls[0]![0]!.prompt).toBe('select_account')
+      expect(localStorage.getItem(CHOOSE_ACCOUNT_KEY)).toBeNull()
+
+      await service.login()
+      expect(popup.mock.calls[1]![0]!.prompt).toBeUndefined()
+    })
+
+    it('makes the chosen account the active one and drops the previous account', async () => {
+      vi.spyOn(msalInstance, 'loginPopup').mockResolvedValue({ account: sam } as any)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane, sam] as any)
+      const clear = vi.spyOn(msalInstance, 'clearCache').mockResolvedValue(undefined)
+      const setActive = vi.spyOn(msalInstance, 'setActiveAccount')
+      vi.spyOn(msalInstance, 'getActiveAccount').mockReturnValue(sam as any)
+
+      const account = await service.login({ selectAccount: true })
+
+      expect(setActive).toHaveBeenCalledWith(sam)
+      expect(clear).toHaveBeenCalledTimes(1)
+      expect(clear).toHaveBeenCalledWith({ account: jane })
+      expect(state.user).toEqual(sam)
+      expect(state.isAuthenticated).toBe(true)
+      expect(account).toEqual(sam)
+    })
+
+    it('keeps the current account when the picker is closed', async () => {
+      const { BrowserAuthError } = await import('@azure/msal-browser')
+      vi.spyOn(msalInstance, 'loginPopup').mockRejectedValue(new BrowserAuthError('user_cancelled', 'test-correlation-id'))
+      const clear = vi.spyOn(msalInstance, 'clearCache')
+      const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+      state.isAuthenticated = true
+      state.user = jane as any
+
+      const account = await service.login({ selectAccount: true })
+
+      expect(account).toBeNull()
+      expect(clear).not.toHaveBeenCalled()
+      expect(error).not.toHaveBeenCalled()
+      expect(state.user).toEqual(jane)
+    })
+
+    it('keeps asking for the picker on the full-page fallback', async () => {
+      const { BrowserAuthError } = await import('@azure/msal-browser')
+      vi.spyOn(msalInstance, 'loginPopup').mockRejectedValue(new BrowserAuthError('popup_window_error', 'test-correlation-id'))
+      const redirect = vi.spyOn(msalInstance, 'loginRedirect').mockResolvedValue(undefined)
+      await service.login({ selectAccount: true })
+      expect(redirect).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'select_account' }))
+    })
+
+    it('adopts the account chosen on the full-page fallback when it returns', async () => {
+      vi.spyOn(msalInstance, 'handleRedirectPromise').mockResolvedValue({ account: sam, state: '/diaries' } as any)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane, sam] as any)
+      const clear = vi.spyOn(msalInstance, 'clearCache').mockResolvedValue(undefined)
+      localStorage.setItem(CHOOSE_ACCOUNT_KEY, 'true')
+
+      const path = await service.handleRedirect()
+
+      expect(path).toBe('/diaries')
+      expect(clear).toHaveBeenCalledWith({ account: jane })
+      expect(state.user).toEqual(sam)
+      expect(localStorage.getItem(CHOOSE_ACCOUNT_KEY)).toBeNull()
+    })
+
+    it('restores the active account on a reload', async () => {
+      vi.spyOn(msalInstance, 'handleRedirectPromise').mockResolvedValue(null)
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane, sam] as any)
+      vi.spyOn(msalInstance, 'getActiveAccount').mockReturnValue(sam as any)
+      await service.handleRedirect()
+      expect(state.user).toEqual(sam)
+    })
+
+    it('asks for tokens as the active account', async () => {
+      vi.spyOn(msalInstance, 'getAllAccounts').mockReturnValue([jane, sam] as any)
+      vi.spyOn(msalInstance, 'getActiveAccount').mockReturnValue(sam as any)
+      const silent = vi.spyOn(msalInstance, 'acquireTokenSilent').mockResolvedValue({ accessToken: 'token' } as any)
+      await service.getToken()
+      expect(silent).toHaveBeenCalledWith(expect.objectContaining({ account: sam }))
+    })
   })
 })

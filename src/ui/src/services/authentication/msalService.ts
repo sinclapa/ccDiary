@@ -1,6 +1,18 @@
-import { BrowserAuthError } from '@azure/msal-browser'
+import { type AccountInfo, BrowserAuthError } from '@azure/msal-browser'
 import { msalInstance as defaultMsalInstance, state as defaultState } from '@/services/authentication/msalConfig'
 import { getAppConfigField } from '@/utils/appConfig'
+
+/**
+ * Set when someone signs out on purpose, so their next sign-in asks which account to use instead
+ * of quietly reusing the one Microsoft remembers. Kept in localStorage, unlike MSAL's own cache,
+ * so it holds in a new tab too.
+ */
+export const CHOOSE_ACCOUNT_KEY = 'ccdiary:choose-account'
+
+export interface LoginOptions {
+  /** Always show Microsoft's account picker, even when one account would sign in silently. */
+  selectAccount?: boolean
+}
 
 export function msalService (
   msalInstance = defaultMsalInstance,
@@ -15,29 +27,58 @@ export function msalService (
     }
   }
 
-  const login = async () => {
+  const scopes = () => [`${getAppConfigField('VITE_APPLICATION_ID_URI')}/Diary.Update`]
+
+  const chooseAccountRequested = () => win.localStorage.getItem(CHOOSE_ACCOUNT_KEY) === 'true'
+
+  /** The account the app acts as: the one last signed in, else the first MSAL holds. */
+  const currentAccount = (): AccountInfo | null =>
+    msalInstance.getActiveAccount() ?? msalInstance.getAllAccounts()[0] ?? null
+
+  /**
+   * Makes a freshly signed-in account the one the app acts as. MSAL keeps every account signed in
+   * during the tab's life, and the app would otherwise go on using whichever came first, so the
+   * others are dropped from this tab's cache.
+   */
+  const adoptAccount = async (account: AccountInfo) => {
+    msalInstance.setActiveAccount(account)
+    for (const other of msalInstance.getAllAccounts()) {
+      if (other.homeAccountId !== account.homeAccountId) {
+        await msalInstance.clearCache({ account: other })
+      }
+    }
+    win.localStorage.removeItem(CHOOSE_ACCOUNT_KEY)
+    state.isAuthenticated = true
+    state.user = account
+  }
+
+  /** Signs in, returning the account now in use, or null when nobody signed in. */
+  const login = async (options: LoginOptions = {}): Promise<AccountInfo | null> => {
     if (!msalInstance) {
       console.error('Login error:', new Error('MSAL not initialized. Call initializeMsal() before using MSAL API.'))
-      return
+      return null
     }
-    const scopes = [`${getAppConfigField('VITE_APPLICATION_ID_URI')}/Diary.Update`]
+    const prompt = options.selectAccount || chooseAccountRequested() ? 'select_account' : undefined
+    const request = { scopes: scopes(), prompt }
     try {
-      const loginResponse = await msalInstance.loginPopup({ scopes })
-      if (loginResponse) {
-        state.isAuthenticated = true
-        state.user = msalInstance.getAllAccounts()[0]
+      const loginResponse = await msalInstance.loginPopup(request)
+      if (loginResponse?.account) {
+        await adoptAccount(loginResponse.account)
       }
+      return currentAccount()
     } catch (popupError) {
-      if (popupError instanceof BrowserAuthError &&
-        (popupError.errorCode === 'popup_window_error' || popupError.errorCode === 'empty_window_error')) {
+      const errorCode = popupError instanceof BrowserAuthError ? popupError.errorCode : null
+      if (errorCode === 'popup_window_error' || errorCode === 'empty_window_error') {
         try {
-          await msalInstance.loginRedirect({ scopes, state: win.location.pathname + win.location.search })
+          await msalInstance.loginRedirect({ ...request, state: win.location.pathname + win.location.search })
         } catch (error) {
           console.error('Login error:', error)
         }
-      } else {
+      } else if (errorCode !== 'user_cancelled') {
+        // Closing the picker is a change of mind, not a failure: whoever was signed in still is.
         console.error('Login error:', popupError)
       }
+      return null
     }
   }
 
@@ -51,6 +92,8 @@ export function msalService (
       // Microsoft's sign-out page. (MSAL 5 removed the per-call onRedirectNavigate that did this.)
       await msalInstance.clearCache()
       state.isAuthenticated = false
+      state.user = null
+      win.localStorage.setItem(CHOOSE_ACCOUNT_KEY, 'true')
       console.log('Logged out')
     } catch (error) {
       console.error('Logout error:', error)
@@ -60,9 +103,13 @@ export function msalService (
   const handleRedirect = async (): Promise<string | null> => {
     try {
       const result = await msalInstance.handleRedirectPromise()
-      if (msalInstance.getAllAccounts()) {
-        state.isAuthenticated = msalInstance.getAllAccounts().length > 0
-        state.user = msalInstance.getAllAccounts()[0]
+      if (result?.account) {
+        // Back from the full-page fallback: the account just chosen is the one to use.
+        await adoptAccount(result.account)
+      } else {
+        const account = currentAccount()
+        state.isAuthenticated = account !== null
+        state.user = account
       }
       return result?.state ?? null
     } catch (error) {
@@ -75,15 +122,12 @@ export function msalService (
     if (!msalInstance) {
       throw new Error('MSAL not initialized. Call initializeMsal() before using MSAL API.')
     }
-    const accounts = msalInstance.getAllAccounts()
-    if (accounts.length === 0) {
+    const account = currentAccount()
+    if (!account) {
       return null
     }
     try {
-      const silentRequest = {
-        scopes: [`${getAppConfigField('VITE_APPLICATION_ID_URI')}/Diary.Update`],
-        account: accounts[0],
-      }
+      const silentRequest = { scopes: scopes(), account }
       const silentResponse = await msalInstance.acquireTokenSilent(silentRequest)
       return silentResponse.accessToken
     } catch (error) {

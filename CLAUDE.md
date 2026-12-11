@@ -113,6 +113,17 @@ MSAL 5 sends every sign-in response to `redirect.html`, a second Vite entry (`sr
 
 **Every origin the site is served from must list that URI in its Entra app registration**, beside the root. A missing one fails sign-in with `AADSTS50011` (redirect URI mismatch). `buildInfrastructure.ps1` registers it for the static site and the custom domain, `setuplocal.ps1` for `localhost:8080`, and the PR preview step in `build-and-test.yml` for each preview, which `entra-cleanup.yml` removes again. A new hostname (another custom domain, say) needs both URIs.
 
+### Signing out is local; switching account goes through Microsoft's picker
+
+Sign-out only clears this tab's MSAL cache. Microsoft's own session survives, so a plain sign-in afterwards would quietly reuse the same account. Two things let someone choose another one:
+
+- **Switch account** in the header's account menu calls `login({ selectAccount: true })`, which sends `prompt: 'select_account'` (the redirect fallback too). Closing the picker (`user_cancelled`) is not an error and leaves the current account signed in.
+- **Signing out** sets `ccdiary:choose-account` in localStorage, so the next sign-in shows the picker once. A successful sign-in clears it.
+
+MSAL keeps every account signed in during a tab's life. So `adoptAccount` makes the new account the **active account** and clears the others from the cache. `getToken` and the header both read `getActiveAccount()`; `getAllAccounts()[0]` is only the fallback. Reading the first account directly would keep sending the old account's token after a switch. The header then reloads the role (the new account may have none) and leaves `/admin` if it is not an admin.
+
+A personal Microsoft account's token has no `preferred_username`, so `AccountInfo.username` is empty for it. The menu falls back to the email on the app's own `AppUser` record.
+
 ### Map / journey feature is proxied and cached server-side
 
 Diary entries can pin a location (`MapLocation`, `ShowMap`) or draw a journey (`FromLocation`/`ToLocation`, `ShowJourney`, `JourneyMode`). The browser never calls OSM services directly — `MapTileController` proxies them so the app can set a compliant User-Agent (the named `"MapTileProxy"` HttpClient) and cache responses in SQL:

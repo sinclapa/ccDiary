@@ -15,6 +15,7 @@ import { aliases, mdi } from 'vuetify/iconsets/mdi-svg'
 // Icons (tree-shaken SVG paths — no webfont bundle)
 import {
   mdiAccountCircle,
+  mdiAccountSwitch,
   mdiAlertCircleOutline,
   mdiApi,
   mdiBird,
@@ -35,6 +36,7 @@ import {
   mdiGithub,
   mdiImagePlus,
   mdiLogin,
+  mdiLogout,
   mdiMagnify,
   mdiMapMarkerOff,
   mdiPen,
@@ -69,6 +71,7 @@ export default createVuetify({
       swagger: swaggerIcon,
       // App-specific icons — keyed as mdi-* so templates use $mdi-* syntax
       'mdi-account-circle': mdiAccountCircle,
+      'mdi-account-switch': mdiAccountSwitch,
       'mdi-api': mdiApi,
       'mdi-bird': mdiBird,
       'mdi-book-open-variant-outline': mdiBookOpenVariantOutline,
@@ -88,6 +91,7 @@ export default createVuetify({
       'mdi-github': mdiGithub,
       'mdi-image-plus': mdiImagePlus,
       'mdi-login': mdiLogin,
+      'mdi-logout': mdiLogout,
       'mdi-magnify': mdiMagnify,
       'mdi-map-marker-off': mdiMapMarkerOff,
       'mdi-map-off': mdiAlertCircleOutline,
