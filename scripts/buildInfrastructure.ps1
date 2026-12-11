@@ -625,6 +625,10 @@ $functionAppSettings = [ordered]@{
     'Graph__TenantId'             = $tenantId
     'Graph__ClientId'             = $entraClientId
     'Graph__InviteRedirectUrl'    = "https://${staticSiteUrl}/"
+    # Other sites an invitation may land on: the custom domain, where prod is used. The app
+    # sends each invitee back to the site they asked from when it is this one, the static site
+    # or one of its previews, and to Graph__InviteRedirectUrl otherwise.
+    'Graph__InviteRedirectOrigins' = if ([string]::IsNullOrWhiteSpace($externalDomainName)) { '' } else { "https://${externalDomainName}" }
     'Graph__AppDisplayName'       = 'Cooking Code Diary'
     'OTEL_EXPORTER_OTLP_ENDPOINT' = $grafanaOtlpEndpoint
     'OTEL_SERVICE_NAME'           = 'ccDiaryApi'

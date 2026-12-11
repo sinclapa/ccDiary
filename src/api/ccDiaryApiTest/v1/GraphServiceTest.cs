@@ -18,7 +18,7 @@ namespace ccDiaryApiTest.v1
         {
             var config = BuildConfig(tenantId: null);
             var service = CreateService(config);
-            var result = await service.SendInvitationAsync("test@example.com", "Test User");
+            var result = await service.SendInvitationAsync("test@example.com", "Test User", null);
             Assert.AreEqual(string.Empty, result);
         }
 
@@ -27,7 +27,7 @@ namespace ccDiaryApiTest.v1
         {
             var config = BuildConfig(clientId: null);
             var service = CreateService(config);
-            var result = await service.SendInvitationAsync("test@example.com", "Test User");
+            var result = await service.SendInvitationAsync("test@example.com", "Test User", null);
             Assert.AreEqual(string.Empty, result);
         }
 
@@ -36,7 +36,7 @@ namespace ccDiaryApiTest.v1
         {
             var config = BuildConfig(clientSecret: null);
             var service = CreateService(config);
-            var result = await service.SendInvitationAsync("test@example.com", "Test User");
+            var result = await service.SendInvitationAsync("test@example.com", "Test User", null);
             Assert.AreEqual(string.Empty, result);
         }
 
@@ -64,7 +64,7 @@ namespace ccDiaryApiTest.v1
             var logger = new RecordingLogger();
             var service = new TokenStubbedGraphService(BuildConfig(smtpHost: smtpHost), graph, logger);
 
-            var result = await service.SendInvitationAsync("invitee@test.example", "Invitee");
+            var result = await service.SendInvitationAsync("invitee@test.example", "Invitee", null);
 
             Assert.AreEqual("https://redeem.test.example/secret", result);
             Assert.AreEqual("Bearer stub-token", graph.Authorization);
@@ -73,6 +73,20 @@ namespace ccDiaryApiTest.v1
             StringAssert.Contains(logged, "user-123");
             Assert.IsFalse(logged.Contains("redeem.test.example", StringComparison.Ordinal), logged);
             Assert.IsFalse(logged.Contains("invitee@test.example", StringComparison.Ordinal), logged);
+        }
+
+        [TestMethod]
+        [DataRow(null, "https://app.test.example", DisplayName = "configured site when none is given")]
+        [DataRow("https://preview.test.example/", "https://preview.test.example/", DisplayName = "the site the request came from")]
+        public async Task SendInvitationAsync_SendsTheInviteeToTheGivenSite(string? redirectUrl, string expected)
+        {
+            var graph = new StubGraphHandler(HttpStatusCode.Created, "{\"inviteRedeemUrl\":\"https://redeem\"}");
+            var service = new TokenStubbedGraphService(BuildConfig(), graph, new RecordingLogger());
+
+            await service.SendInvitationAsync("invitee@test.example", "Invitee", redirectUrl);
+
+            using var body = System.Text.Json.JsonDocument.Parse(graph.Body);
+            Assert.AreEqual(expected, body.RootElement.GetProperty("inviteRedirectUrl").GetString());
         }
 
         [TestMethod]
@@ -85,7 +99,7 @@ namespace ccDiaryApiTest.v1
             var service = new TokenStubbedGraphService(BuildConfig(), graph, logger);
 
             await Assert.ThrowsExceptionAsync<InvalidOperationException>(
-                () => service.SendInvitationAsync("invitee@test.example", "Invitee"));
+                () => service.SendInvitationAsync("invitee@test.example", "Invitee", null));
 
             var logged = string.Join("\n", logger.Messages);
             StringAssert.Contains(logged, "BadRequest");
@@ -98,7 +112,7 @@ namespace ccDiaryApiTest.v1
             var service = new TokenStubbedGraphService(
                 BuildConfig(), new StubGraphHandler(HttpStatusCode.Created, "{}"), new RecordingLogger());
 
-            Assert.AreEqual(string.Empty, await service.SendInvitationAsync("invitee@test.example", "Invitee"));
+            Assert.AreEqual(string.Empty, await service.SendInvitationAsync("invitee@test.example", "Invitee", null));
         }
 
         private static IConfiguration BuildConfig(

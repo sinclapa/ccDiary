@@ -24,30 +24,34 @@ namespace ccDiaryApi.Services
         private readonly IUserService _userService;
         private readonly IGraphService _graphService;
         private readonly IEmailService? _emailService;
+        private readonly IConfiguration _configuration;
         private readonly ILogger<AccessRequestService> _logger;
 
         /// <summary>Initializes a new instance of the <see cref="AccessRequestService"/> class.</summary>
         /// <param name="tables">The table store.</param>
         /// <param name="userService">Used to resolve the acting administrator.</param>
         /// <param name="graphService">Sends the Entra invitation.</param>
+        /// <param name="configuration">Says which sites an invitation may land on.</param>
         /// <param name="logger">The logger.</param>
         /// <param name="emailService">Optional email sender.</param>
         public AccessRequestService(
             ITableStore tables,
             IUserService userService,
             IGraphService graphService,
+            IConfiguration configuration,
             ILogger<AccessRequestService> logger,
             IEmailService? emailService = null)
         {
             _tables = tables;
             _userService = userService;
             _graphService = graphService;
+            _configuration = configuration;
             _logger = logger;
             _emailService = emailService;
         }
 
         /// <inheritdoc/>
-        public async Task SubmitAsync(string displayName, string email)
+        public async Task SubmitAsync(string displayName, string email, string? origin = null)
         {
             var pending = await QueryAsync(
                 TableClient.CreateQueryFilter(
@@ -58,6 +62,17 @@ namespace ccDiaryApi.Services
                 throw new InvalidOperationException("A pending request already exists for this email address.");
             }
 
+            var requestedFrom = InviteRedirect.AllowedOrigin(origin, _configuration);
+            if (requestedFrom == null && !string.IsNullOrWhiteSpace(origin))
+            {
+                // Says why an invitation lands on the configured site rather than the one the
+                // request came from. An origin is a site, not a person; it is capped because
+                // anyone can send one.
+                _logger.LogWarning(
+                    "Access request came from {Origin}, which is not one of this environment's sites; its invitation will land on the configured site.",
+                    origin.Length > 200 ? origin[..200] : origin);
+            }
+
             await UpsertAsync(new AccessRequestDto
             {
                 AccessRequestId = Guid.NewGuid(),
@@ -65,6 +80,7 @@ namespace ccDiaryApi.Services
                 Email = email,
                 Status = RequestStatus.Pending,
                 RequestedAt = DateTime.UtcNow,
+                RequestedFrom = requestedFrom,
             });
         }
 
@@ -98,7 +114,12 @@ namespace ccDiaryApi.Services
             request.ProcessedByUserId = admin.UserId;
             await UpsertAsync(request);
 
-            var redeemUrl = await _graphService.SendInvitationAsync(request.Email, request.DisplayName);
+            // Land the invitee on the site they asked from (a preview, say, or the custom domain)
+            // rather than the one configured for the whole environment.
+            var redeemUrl = await _graphService.SendInvitationAsync(
+                request.Email,
+                request.DisplayName,
+                InviteRedirect.Target(request.RequestedFrom, _configuration));
 
             if (!string.IsNullOrEmpty(redeemUrl))
             {
