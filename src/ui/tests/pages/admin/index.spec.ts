@@ -259,4 +259,196 @@ describe('admin/index.vue', () => {
     await flushPromises()
     expect(wrapper.text()).toContain('Failed to resend')
   })
+
+  describe('dates, search and bulk actions', () => {
+    const pending = (id: string, displayName: string, email: string, requestedAt = '2024-03-05T14:30:00Z'): AccessRequest =>
+      ({ accessRequestId: id, displayName, email, status: 'pending', requestedAt })
+
+    const many = [
+      pending('a', 'Alice Archer', 'alice@example.com'),
+      pending('b', 'Bob Baker', 'bob@sample.org'),
+      pending('c', 'Carol Clark', 'carol@example.com'),
+      { ...mockApprovedRequest, displayName: 'Dave Approved', email: 'dave@sample.org' },
+    ]
+
+    const remount = async (items: AccessRequest[]) => {
+      wrapper.unmount()
+      document.body.innerHTML = ''
+      vi.mocked(getAllRequests).mockResolvedValue(items)
+      wrapper = mount(Component, { attachTo: document.body, global: { plugins: [vuetify] } })
+      await flushPromises()
+    }
+
+    const rowCheckbox = (name: string) => {
+      const row = wrapper.findAll('tbody tr').find(r => r.text().includes(name))
+      expect(row, `row for ${name}`).toBeDefined()
+      return row!.find('input[type="checkbox"]')
+    }
+
+    const tick = async (...names: string[]) => {
+      for (const name of names) {
+        await rowCheckbox(name).trigger('click')
+      }
+      await flushPromises()
+    }
+
+    const dialogButton = (id: string) => document.querySelector<HTMLElement>(`#${id}`)
+
+    afterEach(() => {
+      document.body.innerHTML = ''
+    })
+
+    it('shows when a request was made as a local date and time', async () => {
+      await remount([pending('a', 'Alice Archer', 'alice@example.com')])
+      const expected = new Date('2024-03-05T14:30:00Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      expect(wrapper.text()).toContain(expected)
+    })
+
+    it('shows the time an approved request was processed, and a dash when it is unknown', async () => {
+      await remount([
+        { ...mockApprovedRequest, processedAt: '2024-03-06T09:15:00Z' },
+        { ...mockApprovedRequest, accessRequestId: 'req-3', displayName: 'No Date', processedAt: null },
+      ])
+      wrapper.findAll('.v-tab')[1]!.trigger('click')
+      await flushPromises()
+      const expected = new Date('2024-03-06T09:15:00Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+      expect(wrapper.text()).toContain(expected)
+      expect(wrapper.text()).toContain('—')
+    })
+
+    it('filters by name or email, ignoring case', async () => {
+      await remount(many)
+      await wrapper.find('#request-search').setValue('SAMPLE.ORG')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Bob Baker')
+      expect(wrapper.text()).not.toContain('Alice Archer')
+
+      await wrapper.find('#request-search').setValue('carol')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Carol Clark')
+      expect(wrapper.text()).not.toContain('Bob Baker')
+    })
+
+    it('says when nothing matches the search', async () => {
+      await remount(many)
+      await wrapper.find('#request-search').setValue('nobody')
+      await flushPromises()
+      expect(wrapper.text()).toContain('No pending requests match your search')
+    })
+
+    it('searches the approved and declined tabs too', async () => {
+      await remount([...many, { ...mockApprovedRequest, accessRequestId: 'd2', displayName: 'Erin Declined', email: 'erin@example.com', status: 'declined' }])
+      await wrapper.find('#request-search').setValue('nomatch')
+      await flushPromises()
+      wrapper.findAll('.v-tab')[1]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('No approved requests match your search')
+      wrapper.findAll('.v-tab')[2]!.trigger('click')
+      await flushPromises()
+      expect(wrapper.text()).toContain('No declined requests match your search')
+    })
+
+    it('keeps the bulk buttons disabled until something is ticked', async () => {
+      await remount(many)
+      expect(wrapper.find('#selection-count').text()).toBe('0 selected')
+      expect(wrapper.find('#bulk-approve').attributes('disabled')).toBeDefined()
+      expect(wrapper.find('#bulk-decline').attributes('disabled')).toBeDefined()
+
+      await tick('Alice Archer', 'Carol Clark')
+
+      expect(wrapper.find('#selection-count').text()).toBe('2 selected')
+      expect(wrapper.find('#bulk-approve').attributes('disabled')).toBeUndefined()
+    })
+
+    it('hides the bulk bar when there is nothing pending', async () => {
+      await remount([mockApprovedRequest])
+      expect(wrapper.find('#bulk-approve').exists()).toBe(false)
+    })
+
+    it('asks before approving, saying how many, and does nothing on cancel', async () => {
+      await remount(many)
+      await tick('Alice Archer', 'Carol Clark')
+      await wrapper.find('#bulk-approve').trigger('click')
+      await flushPromises()
+
+      const dialog = document.querySelector('#bulk-confirm')
+      expect(dialog?.textContent).toContain('Approve 2 requests?')
+      expect(dialog?.textContent).toContain('An invitation to join will be emailed to each of them.')
+      // A count, not a list: nobody's name or address is repeated in the prompt.
+      expect(dialog?.textContent).not.toContain('Alice Archer')
+      expect(dialog?.textContent).not.toContain('carol@example.com')
+
+      dialogButton('bulk-cancel')!.click()
+      await flushPromises()
+      expect(approveRequest).not.toHaveBeenCalled()
+    })
+
+    it('approves each selected request once confirmed', async () => {
+      vi.mocked(approveRequest).mockResolvedValue({ ok: true, redeemUrl: 'https://redeem' })
+      await remount(many)
+      await tick('Alice Archer', 'Carol Clark')
+      await wrapper.find('#bulk-approve').trigger('click')
+      await flushPromises()
+      dialogButton('bulk-confirm-button')!.click()
+      await flushPromises()
+
+      expect(vi.mocked(approveRequest).mock.calls.map(c => c[0])).toEqual(['a', 'c'])
+      expect(wrapper.text()).toContain('2 requests approved. Invitation emails have been sent.')
+      expect(wrapper.find('#selection-count').text()).toBe('0 selected')
+    })
+
+    it('does not claim emails were sent when no invitation came back', async () => {
+      await remount(many)
+      await tick('Alice Archer')
+      await wrapper.find('#bulk-approve').trigger('click')
+      await flushPromises()
+      dialogButton('bulk-confirm-button')!.click()
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('1 request approved.')
+      expect(wrapper.text()).not.toContain('Invitation emails')
+    })
+
+    it('declines each selected request once confirmed', async () => {
+      await remount(many)
+      await tick('Bob Baker')
+      await wrapper.find('#bulk-decline').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('Decline 1 request?')
+      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('They will move to Declined. No email is sent.')
+      dialogButton('bulk-confirm-button')!.click()
+      await flushPromises()
+
+      expect(declineRequest).toHaveBeenCalledWith('b')
+      expect(declineRequest).toHaveBeenCalledTimes(1)
+      expect(wrapper.text()).toContain('1 request declined.')
+    })
+
+    it('names anyone it could not process', async () => {
+      vi.mocked(declineRequest).mockImplementation(async id => id !== 'c')
+      await remount(many)
+      await tick('Alice Archer', 'Carol Clark')
+      await wrapper.find('#bulk-decline').trigger('click')
+      await flushPromises()
+      dialogButton('bulk-confirm-button')!.click()
+      await flushPromises()
+
+      expect(wrapper.text()).toContain('1 request declined. Could not decline: Carol Clark.')
+    })
+
+    it('only acts on ticked requests the search still shows', async () => {
+      await remount(many)
+      await tick('Alice Archer', 'Bob Baker')
+      await wrapper.find('#request-search').setValue('alice')
+      await flushPromises()
+      expect(wrapper.find('#selection-count').text()).toBe('1 selected')
+
+      await wrapper.find('#bulk-approve').trigger('click')
+      await flushPromises()
+      dialogButton('bulk-confirm-button')!.click()
+      await flushPromises()
+
+      expect(vi.mocked(approveRequest).mock.calls.map(c => c[0])).toEqual(['a'])
+    })
+  })
 })
