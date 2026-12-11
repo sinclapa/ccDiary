@@ -149,7 +149,7 @@ namespace ccDiaryApiTest.v1
             var result = await service.ResendInvitationAsync(request.AccessRequestId);
 
             Assert.AreEqual("https://test-redeem.example.com", result);
-            emailMock.Verify(e => e.SendInvitationAsync("test@example.com", "Test User", InviteSite), Times.Once);
+            emailMock.Verify(e => e.SendInvitationAsync("test@example.com", "Test User", InviteSite + "welcome"), Times.Once);
         }
 
         [TestMethod]
@@ -363,8 +363,18 @@ namespace ccDiaryApiTest.v1
 
             Assert.AreEqual("https://test-redeem.example.com", result);
             emailMock.Verify(
-                e => e.SendInvitationAsync(request.Email, request.DisplayName, InviteSite),
+                e => e.SendInvitationAsync(request.Email, request.DisplayName, InviteSite + "welcome"),
                 Times.Once);
+        }
+
+        [TestMethod]
+        [DataRow("https://diary.test.example/", "https://diary.test.example/welcome", DisplayName = "a site")]
+        [DataRow("https://diary.test.example", "https://diary.test.example/welcome", DisplayName = "a site without a trailing slash")]
+        [DataRow(null, "https://redeem.test.example", DisplayName = "no site")]
+        [DataRow("", "https://redeem.test.example", DisplayName = "an empty site")]
+        public void EmailLink_OpensTheWelcomePage_OrFallsBackToTheRedeemUrl(string? site, string expected)
+        {
+            Assert.AreEqual(expected, AccessRequestService.EmailLink(site, "https://redeem.test.example"));
         }
 
         [TestMethod]
