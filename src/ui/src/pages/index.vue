@@ -17,6 +17,8 @@
 
     <p>Welcome to the Cooking Code Diary App! This is your personal space to document and share your adventures.</p>
     <p>Get started by creating a new diary entry, where you can jot down your thoughts, travels or experiences.</p>
+
+    <HandwrittenDiary />
   </header>
 </template>
 

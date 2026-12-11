@@ -15,6 +15,10 @@
   },
   "dependencies": {
     "@azure/msal-browser": "^5.31.1",
+    "@fontsource/caveat": "5.3.1",
+    "@fontsource/dancing-script": "5.3.1",
+    "@fontsource/homemade-apple": "5.3.1",
+    "@fontsource/la-belle-aurore": "5.3.1",
     "@grafana/faro-web-sdk": "^2.3.1",
     "@grafana/faro-web-tracing": "^2.3.1",
     "@mdi/font": "7.4.47",
