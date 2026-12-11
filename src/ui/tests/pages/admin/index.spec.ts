@@ -3,8 +3,19 @@ import { flushPromises, mount, VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 import vuetify from '@/../tests/plugins/vuetify-test-plugin'
 import Component from '@/pages/admin/index.vue'
-import { approveRequest, declineRequest, deleteRequest, getAllRequests, resendInvitation } from '@/services/modules/adminService'
+import {
+  approveRequest,
+  declineRequest,
+  deleteRequest,
+  getAllRequests,
+  getUsers,
+  removeUser,
+  resendInvitation,
+  setUserRole,
+} from '@/services/modules/adminService'
 import type { AccessRequest } from '@/services/models/accessRequest'
+import type { AppUser } from '@/services/models/appUser'
+import { useAuthStore } from '@/stores/auth'
 
 vi.mock('@/services/modules/adminService')
 
@@ -44,6 +55,9 @@ describe('admin/index.vue', () => {
     vi.mocked(declineRequest).mockResolvedValue(true)
     vi.mocked(deleteRequest).mockResolvedValue(true)
     vi.mocked(resendInvitation).mockResolvedValue({ ok: true, redeemUrl: null })
+    vi.mocked(getUsers).mockResolvedValue([])
+    vi.mocked(setUserRole).mockResolvedValue({ ok: true, message: null })
+    vi.mocked(removeUser).mockResolvedValue({ ok: true, message: null })
     wrapper = mount(Component, { global: { plugins: [vuetify] } })
   })
 
@@ -371,14 +385,14 @@ describe('admin/index.vue', () => {
       await wrapper.find('#bulk-approve').trigger('click')
       await flushPromises()
 
-      const dialog = document.querySelector('#bulk-confirm')
+      const dialog = document.querySelector('#confirm-dialog')
       expect(dialog?.textContent).toContain('Approve 2 requests?')
       expect(dialog?.textContent).toContain('An invitation to join will be emailed to each of them.')
       // A count, not a list: nobody's name or address is repeated in the prompt.
       expect(dialog?.textContent).not.toContain('Alice Archer')
       expect(dialog?.textContent).not.toContain('carol@example.com')
 
-      dialogButton('bulk-cancel')!.click()
+      dialogButton('confirm-cancel')!.click()
       await flushPromises()
       expect(approveRequest).not.toHaveBeenCalled()
     })
@@ -389,7 +403,7 @@ describe('admin/index.vue', () => {
       await tick('Alice Archer', 'Carol Clark')
       await wrapper.find('#bulk-approve').trigger('click')
       await flushPromises()
-      dialogButton('bulk-confirm-button')!.click()
+      dialogButton('confirm-ok')!.click()
       await flushPromises()
 
       expect(vi.mocked(approveRequest).mock.calls.map(c => c[0])).toEqual(['a', 'c'])
@@ -402,7 +416,7 @@ describe('admin/index.vue', () => {
       await tick('Alice Archer')
       await wrapper.find('#bulk-approve').trigger('click')
       await flushPromises()
-      dialogButton('bulk-confirm-button')!.click()
+      dialogButton('confirm-ok')!.click()
       await flushPromises()
 
       expect(wrapper.text()).toContain('1 request approved.')
@@ -414,9 +428,9 @@ describe('admin/index.vue', () => {
       await tick('Bob Baker')
       await wrapper.find('#bulk-decline').trigger('click')
       await flushPromises()
-      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('Decline 1 request?')
-      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('They will move to Declined. No email is sent.')
-      dialogButton('bulk-confirm-button')!.click()
+      expect(document.querySelector('#confirm-dialog')?.textContent).toContain('Decline 1 request?')
+      expect(document.querySelector('#confirm-dialog')?.textContent).toContain('They will move to Declined. No email is sent.')
+      dialogButton('confirm-ok')!.click()
       await flushPromises()
 
       expect(declineRequest).toHaveBeenCalledWith('b')
@@ -430,7 +444,7 @@ describe('admin/index.vue', () => {
       await tick('Alice Archer', 'Carol Clark')
       await wrapper.find('#bulk-decline').trigger('click')
       await flushPromises()
-      dialogButton('bulk-confirm-button')!.click()
+      dialogButton('confirm-ok')!.click()
       await flushPromises()
 
       expect(wrapper.text()).toContain('1 request declined. Could not decline: Carol Clark.')
@@ -445,10 +459,147 @@ describe('admin/index.vue', () => {
 
       await wrapper.find('#bulk-approve').trigger('click')
       await flushPromises()
-      dialogButton('bulk-confirm-button')!.click()
+      dialogButton('confirm-ok')!.click()
       await flushPromises()
 
       expect(vi.mocked(approveRequest).mock.calls.map(c => c[0])).toEqual(['a'])
+    })
+  })
+
+  describe('users tab', () => {
+    const me: AppUser = { userId: 'u-me', displayName: 'Admin Me', email: 'me@example.com', role: 'diary-admin', entraObjectId: 'oid-me', createdAt: '2024-02-01T10:00:00Z' }
+    const jane: AppUser = { userId: 'u-jane', displayName: 'Jane Writer', email: 'jane@example.com', role: 'diary-contributor', entraObjectId: 'oid-jane', createdAt: '2024-02-02T11:30:00Z' }
+    const sam: AppUser = { userId: 'u-sam', displayName: 'Sam Admin', email: 'sam@sample.org', role: 'diary-admin', entraObjectId: 'oid-sam' }
+
+    const openUsers = async (list: AppUser[] = [me, jane, sam]) => {
+      wrapper.unmount()
+      document.body.innerHTML = ''
+      vi.mocked(getUsers).mockResolvedValue(list)
+      useAuthStore().appUser = me
+      wrapper = mount(Component, { attachTo: document.body, global: { plugins: [vuetify] } })
+      await flushPromises()
+      await wrapper.findAll('.v-tab')[3]!.trigger('click')
+      await flushPromises()
+    }
+
+    const confirm = async () => {
+      document.querySelector<HTMLElement>('#confirm-ok')!.click()
+      await flushPromises()
+    }
+
+    afterEach(() => {
+      document.body.innerHTML = ''
+    })
+
+    it('lists users with their role and when they joined, marking you', async () => {
+      await openUsers()
+      const text = wrapper.text()
+      expect(text).toContain('Admin Me (you)')
+      expect(text).toContain('Jane Writer')
+      expect(text).toContain('Contributor')
+      expect(text).toContain(new Date('2024-02-02T11:30:00Z').toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))
+      expect(text).toContain('—')
+    })
+
+    it('does not let you change or remove your own account', async () => {
+      await openUsers()
+      expect(wrapper.find('#u-me_role').attributes('disabled')).toBeDefined()
+      expect(wrapper.find('#u-me_remove').attributes('disabled')).toBeDefined()
+      expect(wrapper.find('#u-jane_remove').attributes('disabled')).toBeUndefined()
+    })
+
+    it('offers the other role on each row', async () => {
+      await openUsers()
+      expect(wrapper.find('#u-jane_role').text()).toBe('Make admin')
+      expect(wrapper.find('#u-sam_role').text()).toBe('Make contributor')
+    })
+
+    it('searches users by name or email', async () => {
+      await openUsers()
+      await wrapper.find('#request-search').setValue('sample.org')
+      await flushPromises()
+      expect(wrapper.text()).toContain('Sam Admin')
+      expect(wrapper.text()).not.toContain('Jane Writer')
+
+      await wrapper.find('#request-search').setValue('nobody')
+      await flushPromises()
+      expect(wrapper.text()).toContain('No users match your search')
+    })
+
+    it('makes someone an admin after confirming', async () => {
+      await openUsers()
+      await wrapper.find('#u-jane_role').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('#confirm-dialog')?.textContent).toContain('Make Jane Writer an admin?')
+
+      await confirm()
+
+      expect(setUserRole).toHaveBeenCalledWith('u-jane', 'diary-admin')
+      expect(wrapper.text()).toContain('Jane Writer is now an admin.')
+    })
+
+    it('makes an admin a contributor after confirming', async () => {
+      await openUsers()
+      await wrapper.find('#u-sam_role').trigger('click')
+      await flushPromises()
+      expect(document.querySelector('#confirm-dialog')?.textContent).toContain('Make Sam Admin a contributor?')
+
+      await confirm()
+
+      expect(setUserRole).toHaveBeenCalledWith('u-sam', 'diary-contributor')
+      expect(wrapper.text()).toContain('Sam Admin is now a contributor.')
+    })
+
+    it('changes nothing when the confirmation is cancelled', async () => {
+      await openUsers()
+      await wrapper.find('#u-jane_remove').trigger('click')
+      await flushPromises()
+      document.querySelector<HTMLElement>('#confirm-cancel')!.click()
+      await flushPromises()
+      expect(removeUser).not.toHaveBeenCalled()
+    })
+
+    it('removes someone after confirming, and says what that means', async () => {
+      await openUsers()
+      await wrapper.find('#u-jane_remove').trigger('click')
+      await flushPromises()
+      const dialog = document.querySelector('#confirm-dialog')?.textContent
+      expect(dialog).toContain('Remove Jane Writer?')
+      expect(dialog).toContain('Their diaries stay.')
+
+      await confirm()
+
+      expect(removeUser).toHaveBeenCalledWith('u-jane')
+      expect(wrapper.text()).toContain('Jane Writer has been removed.')
+    })
+
+    it.each([
+      ['the API\'s reason', 'You cannot remove yourself.', 'You cannot remove yourself.'],
+      ['a general message', null, 'Failed to remove the user. Please try again.'],
+    ])('shows %s when removal fails', async (_what, message, expected) => {
+      vi.mocked(removeUser).mockResolvedValue({ ok: false, message })
+      await openUsers()
+      await wrapper.find('#u-jane_remove').trigger('click')
+      await flushPromises()
+      await confirm()
+      expect(wrapper.text()).toContain(expected)
+    })
+
+    it.each([
+      ['the API\'s reason', 'You cannot change your own role.', 'You cannot change your own role.'],
+      ['a general message', null, 'Failed to change the role. Please try again.'],
+    ])('shows %s when a role change fails', async (_what, message, expected) => {
+      vi.mocked(setUserRole).mockResolvedValue({ ok: false, message })
+      await openUsers()
+      await wrapper.find('#u-jane_role').trigger('click')
+      await flushPromises()
+      await confirm()
+      expect(wrapper.text()).toContain(expected)
+    })
+
+    it('says when there are no users', async () => {
+      await openUsers([])
+      expect(wrapper.text()).toContain('No users')
     })
   })
 })

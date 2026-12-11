@@ -6,4 +6,6 @@ export interface AppUser {
   email: string
   role: AppUserRole
   entraObjectId: string
+  /** When they first signed in, in UTC; absent on records the API did not send it for. */
+  createdAt?: string
 }

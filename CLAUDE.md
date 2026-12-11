@@ -89,6 +89,8 @@ The middleware order in `Program.cs` is load-bearing: `UseAuthentication` → `U
 
 A user with no `AppUser` row is authenticated but role-less — they can read but not write, and the UI routes them to the access-request/register flow (`AccessRequestController` → `EmailService`/`GraphService` invite).
 
+Admins manage users on the admin page's Users tab (`Admin/Users`, `Admin/SetRole/{userId}`, `Admin/RemoveUser/{userId}`). An admin cannot change their own role or remove themselves, which is also what guarantees at least one admin remains. **Removing a user also moves their approved requests to Declined** (`RevokeApprovalsAsync`): first sign-in admits anyone with an approved request for their address, so deleting only the `AppUser` row would let them straight back in. The email claim row is kept, so a fresh approval re-admits that same account. Removal does not delete their diaries or their Entra guest account.
+
 `UserService.SeedBootstrapAdminAsync()` runs once at startup to create the first admin. Note: personal Microsoft accounts get a different OID in issued JWTs than `az ad signed-in-user show` reports — decode a real token to get the seed OID.
 
 ### Enum serialization is kebab-case across the wire

@@ -232,7 +232,7 @@ namespace ccDiaryApiTest.v1
         public async Task Approve_WithNoOidClaim_ReturnsUnauthorized()
         {
             var mock = new Mock<IAccessRequestService>();
-            var controller = new AdminController(mock.Object);
+            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -250,7 +250,7 @@ namespace ccDiaryApiTest.v1
         public async Task Decline_WithNoOidClaim_ReturnsUnauthorized()
         {
             var mock = new Mock<IAccessRequestService>();
-            var controller = new AdminController(mock.Object);
+            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -262,6 +262,27 @@ namespace ccDiaryApiTest.v1
             var result = await controller.Decline(Guid.NewGuid());
 
             Assert.IsInstanceOfType(result, typeof(UnauthorizedResult));
+        }
+
+        [TestMethod]
+        public async Task UserChanges_WithNoOidClaim_ReturnUnauthorized()
+        {
+            var users = new Mock<IUserService>();
+            var controller = new AdminController(new Mock<IAccessRequestService>().Object, users.Object);
+            controller.ControllerContext = new ControllerContext
+            {
+                HttpContext = new DefaultHttpContext
+                {
+                    User = new ClaimsPrincipal(new ClaimsIdentity()),
+                },
+            };
+
+            var setRole = await controller.SetRole(Guid.NewGuid(), new AdminController.SetRoleBody(AppRole.DiaryAdmin));
+            var remove = await controller.RemoveUser(Guid.NewGuid());
+
+            Assert.IsInstanceOfType(setRole.Result, typeof(UnauthorizedResult));
+            Assert.IsInstanceOfType(remove, typeof(UnauthorizedResult));
+            users.VerifyNoOtherCalls();
         }
 
         [TestMethod]
