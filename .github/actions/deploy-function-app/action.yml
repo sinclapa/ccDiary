@@ -25,6 +25,13 @@ inputs:
     description: How many times to poll the health endpoint before failing.
     required: false
     default: "20"
+  expected-version:
+    description: >
+      The version the package was built as (a leading v, as in a release tag, is ignored).
+      When given, the deploy only succeeds once
+      /api/assembly-info reports it: a healthy app can still be serving the previous package.
+    required: false
+    default: ""
 runs:
   using: composite
   steps:
@@ -82,4 +89,44 @@ runs:
         done
         echo "Function app health check failed after $ATTEMPTS attempts." >&2
         cat /tmp/func-health.json >&2 || true
+        exit 1
+    # Health says an instance is up, not which package it runs. After a restart the platform
+    # has gone on serving the previous package (seen on dev: the new zip in the container, an
+    # old build answering, the end-to-end run testing it). A second sync and restart loaded it.
+    - name: Verify the deployed version
+      if: inputs.expected-version != ''
+      shell: bash
+      env:
+        API_URL: ${{ inputs.health-url }}
+        EXPECTED: ${{ inputs.expected-version }}
+        RESOURCE_GROUP_NAME: ${{ inputs.resource-group-name }}
+        FUNCTION_APP_NAME: ${{ inputs.function-app-name }}
+      run: |
+        set -uo pipefail
+        EXPECTED="${EXPECTED#v}"
+        SUBSCRIPTION_ID=$(az account show --query id -o tsv)
+        served() {
+          curl -s --max-time 30 "${API_URL%/}/api/assembly-info" | jq -r '.assemblyVersion // empty' 2>/dev/null | sed 's/+.*//'
+        }
+        for round in 1 2 3; do
+          # Several reads in a row: more than one instance can be answering.
+          matched=0
+          for i in $(seq 1 12); do
+            VERSION=$(served)
+            echo "  round $round, read $i: serving '${VERSION}', expected '${EXPECTED}'"
+            if [ "$VERSION" = "$EXPECTED" ]; then
+              matched=$((matched + 1))
+              [ "$matched" -ge 5 ] && { echo "Function app is serving ${EXPECTED}."; exit 0; }
+            else
+              matched=0
+            fi
+            sleep 10
+          done
+          echo "Still not serving ${EXPECTED}; syncing triggers and restarting again."
+          az rest --method post \
+            --url "https://management.azure.com/subscriptions/${SUBSCRIPTION_ID}/resourceGroups/${RESOURCE_GROUP_NAME}/providers/Microsoft.Web/sites/${FUNCTION_APP_NAME}/syncfunctiontriggers?api-version=2023-12-01" \
+            --output none
+          az functionapp restart --name "$FUNCTION_APP_NAME" --resource-group "$RESOURCE_GROUP_NAME" --output none
+        done
+        echo "Function app never served ${EXPECTED} (last seen: '$(served)')." >&2
         exit 1
