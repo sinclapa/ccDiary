@@ -46,7 +46,7 @@
   ] as const
 
   /** How long a finished line stays before it fades and the next is written. */
-  const HOLD_MS = 2600
+  const HOLD_MS = 4000
 
   const index = ref(0)
   const text = computed(() => snippets[index.value % snippets.length]!)
