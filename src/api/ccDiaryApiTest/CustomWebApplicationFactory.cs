@@ -31,6 +31,9 @@ namespace ccDiaryApiTest
         /// <summary>The client id the application runs as, for tests of its own app-only token.</summary>
         public const string ApplicationClientId = "00000000-aaaa-bbbb-cccc-000000000001";
 
+        /// <summary>The site the integration tests' environment is configured to invite people to.</summary>
+        public const string InviteSite = "https://quiet-site-0123abcd.6.azurestaticapps.net/";
+
         private readonly string _prefix = "t" + Guid.NewGuid().ToString("N")[..8];
 
         public string DefaultUserId { get; set; } = "TestUser";
@@ -121,6 +124,7 @@ namespace ccDiaryApiTest
             builder.UseSetting("Storage:ConnectionString", StorageTestFixture.AzuriteConnectionString);
             builder.UseSetting("Storage:TableNamePrefix", _prefix);
             builder.UseSetting("Storage:ContainerPrefix", _prefix + "-");
+            builder.UseSetting("Graph:InviteRedirectUrl", InviteSite);
 
             // Every test request comes from one address, and the suite as a whole would exhaust the
             // per-caller limits. RateLimitingIntegrationTest sets its own.
@@ -138,7 +142,7 @@ namespace ccDiaryApiTest
 
                 var graphMock = new Mock<IGraphService>();
                 graphMock
-                    .Setup(g => g.SendInvitationAsync(It.IsAny<string>(), It.IsAny<string>()))
+                    .Setup(g => g.SendInvitationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
                     .ReturnsAsync(() => GraphRedeemUrl);
                 services.AddScoped<IGraphService>(_ => graphMock.Object);
 

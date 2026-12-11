@@ -6,6 +6,6 @@ namespace ccDiaryApi.Services
 {
     public interface IGraphService
     {
-        Task<string> SendInvitationAsync(string email, string displayName);
+        Task<string> SendInvitationAsync(string email, string displayName, string? redirectUrl);
     }
 }

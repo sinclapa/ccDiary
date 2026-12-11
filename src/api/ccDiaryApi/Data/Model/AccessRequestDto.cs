@@ -34,5 +34,13 @@ namespace ccDiaryApi.Data.Model
 
         [MaxLength(2048)]
         public string? InviteRedeemUrl { get; set; }
+
+        /// <summary>
+        /// Gets or sets the site the request was made from, where the invitation lands once accepted.
+        /// Only one of the environment's own sites is ever kept (see <c>InviteRedirect</c>); null on
+        /// requests made before it was recorded, which land on the configured site.
+        /// </summary>
+        [MaxLength(2048)]
+        public string? RequestedFrom { get; set; }
     }
 }
