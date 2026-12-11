@@ -177,14 +177,7 @@
     <v-dialog v-model="confirmOpen" max-height="90dvh" max-width="480" scrollable>
       <v-card id="bulk-confirm">
         <v-card-title class="text-wrap">{{ confirmTitle }}</v-card-title>
-        <v-card-text>
-          <p class="mb-3">{{ confirmDetail }}</p>
-          <ul class="bulk-list">
-            <li v-for="r in bulkTargets" :key="r.accessRequestId">
-              {{ r.displayName }} <span class="text-medium-emphasis">({{ r.email }})</span>
-            </li>
-          </ul>
-        </v-card-text>
+        <v-card-text>{{ confirmDetail }}</v-card-text>
         <v-card-actions>
           <v-spacer />
           <v-btn id="bulk-cancel" :disabled="bulkBusy" variant="text" @click="confirmOpen = false">Cancel</v-btn>
@@ -267,8 +260,8 @@
     `${bulkAction.value === 'approve' ? 'Approve' : 'Decline'} ${bulkTargets.value.length} ${plural(bulkTargets.value.length)}?`)
 
   const confirmDetail = computed(() => bulkAction.value === 'approve'
-    ? 'Each person below will be sent an invitation to join.'
-    : 'These requests will move to Declined. No email is sent.')
+    ? 'An invitation to join will be emailed to each of them.'
+    : 'They will move to Declined. No email is sent.')
 
   const pendingHeaders = [
     { title: 'Name', value: 'displayName' },
@@ -423,10 +416,6 @@
 <style scoped>
 .request-search {
   max-width: 420px;
-}
-
-.bulk-list {
-  padding-left: 1.25rem;
 }
 
 .copy-wrap {

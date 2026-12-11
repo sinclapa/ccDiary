@@ -365,7 +365,7 @@ describe('admin/index.vue', () => {
       expect(wrapper.find('#bulk-approve').exists()).toBe(false)
     })
 
-    it('asks before approving, naming everyone selected, and does nothing on cancel', async () => {
+    it('asks before approving, saying how many, and does nothing on cancel', async () => {
       await remount(many)
       await tick('Alice Archer', 'Carol Clark')
       await wrapper.find('#bulk-approve').trigger('click')
@@ -373,9 +373,10 @@ describe('admin/index.vue', () => {
 
       const dialog = document.querySelector('#bulk-confirm')
       expect(dialog?.textContent).toContain('Approve 2 requests?')
-      expect(dialog?.textContent).toContain('Alice Archer')
-      expect(dialog?.textContent).toContain('carol@example.com')
-      expect(dialog?.textContent).not.toContain('Bob Baker')
+      expect(dialog?.textContent).toContain('An invitation to join will be emailed to each of them.')
+      // A count, not a list: nobody's name or address is repeated in the prompt.
+      expect(dialog?.textContent).not.toContain('Alice Archer')
+      expect(dialog?.textContent).not.toContain('carol@example.com')
 
       dialogButton('bulk-cancel')!.click()
       await flushPromises()
@@ -414,7 +415,7 @@ describe('admin/index.vue', () => {
       await wrapper.find('#bulk-decline').trigger('click')
       await flushPromises()
       expect(document.querySelector('#bulk-confirm')?.textContent).toContain('Decline 1 request?')
-      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('No email is sent')
+      expect(document.querySelector('#bulk-confirm')?.textContent).toContain('They will move to Declined. No email is sent.')
       dialogButton('bulk-confirm-button')!.click()
       await flushPromises()
 
