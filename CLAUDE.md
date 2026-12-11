@@ -115,7 +115,7 @@ Locally, Vite modes supply the values: `.env.dev` (`npm run dev`, API on `https:
 
 MSAL 5 sends every sign-in response to `redirect.html`, a second Vite entry (`src/redirect.ts`) that only calls `broadcastResponseToMainFrame()`. That hands a popup sign-in or a silent renewal back to the window that started it, and sends the redirect fallback (popups blocked) back to the page it left. `msalConfig.ts` sets `redirectUri` to `<origin>/redirect.html`.
 
-**Every origin the site is served from must list that URI in its Entra app registration**, beside the root. A missing one fails sign-in with `AADSTS50011` (redirect URI mismatch). `buildInfrastructure.ps1` registers it for the static site and the custom domain, `setuplocal.ps1` for `localhost:8080`, and the PR preview step in `build-and-test.yml` for each preview, which `entra-cleanup.yml` removes again. A new hostname (another custom domain, say) needs both URIs.
+**Every origin the site is served from must list that URI in its Entra app registration**, beside the root. A missing one fails sign-in with `AADSTS50011` (redirect URI mismatch). `buildInfrastructure.ps1` registers it for the static site and the custom domain, `setuplocal.ps1` for `localhost:8080`, and the PR preview step in `build-and-test.yml` for each preview, which `entra-cleanup.yml` removes again. `entraSetup.ps1` keeps the URIs of those live previews when it rewrites the list, so re-running the infrastructure does not sign open previews out. A new hostname (another custom domain, say) needs both URIs.
 
 ### Signing out is local; switching account goes through Microsoft's picker
 

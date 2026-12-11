@@ -146,6 +146,28 @@ try {
     # Get the object ID for the application
     $objectId = az ad app show --id $appId --query "id" -o tsv
 
+    # Keep the redirect URIs of live PR previews. The PR workflow registers each preview of a
+    # static site (purple-wave-0565cac03-191.westeurope.6.azurestaticapps.net for
+    # purple-wave-0565cac03.6.azurestaticapps.net) and entra-cleanup.yml removes it when the PR
+    # closes; replacing the list here would sign every open preview out with AADSTS50011.
+    $siteLabels = @($spaUris | ForEach-Object {
+        $uri = [Uri]$_
+        if ($uri.Host -like "*.azurestaticapps.net") { $uri.Host.Split('.')[0] }
+    } | Select-Object -Unique)
+    if ($siteLabels.Count -gt 0) {
+        $existingSpaUris = @(az ad app show --id $appId --query "spa.redirectUris" -o json | ConvertFrom-Json)
+        $previewUris = @($existingSpaUris | Where-Object {
+            $existingHost = ([Uri]$_).Host
+            $firstLabel = $existingHost.Split('.')[0]
+            $existingHost -like "*.azurestaticapps.net" -and
+                ($siteLabels | Where-Object { $firstLabel -match "^$([Regex]::Escape($_))-\d+$" })
+        })
+        if ($previewUris.Count -gt 0) {
+            Write-Host "  Keeping $($previewUris.Count) PR preview redirect URI(s)."
+            $spaUris = @(@($spaUris) + $previewUris | Select-Object -Unique)
+        }
+    }
+
     # Build the request body for Graph API
     # Update spa and web redirect URIs, identifier URI, and API scopes
     # isFallbackPublicClient = true allows device code / MSAL public-client flows for local dev tooling
