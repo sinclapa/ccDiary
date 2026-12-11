@@ -140,6 +140,11 @@ export default createVuetify({
       },
     },
   },
+  defaults: {
+    // A switch that is off draws its track in surface-variant, which on a white card is barely
+    // visible (the hidden-diary switch looked absent). A grey off state reads in both themes.
+    VSwitch: { baseColor: 'grey-darken-1' },
+  },
   // Vuetify 3's breakpoints, which 4 lowered. styles/settings.scss sets the same numbers for the
   // CSS side; keep the two in step.
   display: {

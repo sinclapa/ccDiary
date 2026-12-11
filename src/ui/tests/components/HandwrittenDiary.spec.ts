@@ -24,7 +24,7 @@ describe('HandwrittenDiary', () => {
 
   // Exactly as long as the current line is written and then held for.
   const nextLine = async () => {
-    vi.advanceTimersByTime(writeMs() + 2600)
+    vi.advanceTimersByTime(writeMs() + 4000)
     await flushPromises()
   }
 
