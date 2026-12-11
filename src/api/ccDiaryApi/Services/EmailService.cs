@@ -63,7 +63,8 @@ namespace ccDiaryApi.Services
             await client.SendAsync(message);
             await client.DisconnectAsync(true);
 
-            _logger.LogInformation("Invitation email sent to {MaskedEmail}", MaskEmail(toEmail));
+            // No address in the log, not even masked: the caller already logs which request this was.
+            _logger.LogInformation("Invitation email sent.");
         }
 
         internal static string SenderDomain(string from)
@@ -85,25 +86,6 @@ namespace ccDiaryApi.Services
 
             (c) {year} ccDiary
             """;
-
-        internal static string MaskEmail(string email)
-        {
-            if (string.IsNullOrWhiteSpace(email))
-            {
-                return "***";
-            }
-
-            var atIndex = email.IndexOf('@');
-            if (atIndex <= 0 || atIndex == email.Length - 1)
-            {
-                return "***";
-            }
-
-            var localPart = email.Substring(0, atIndex);
-            var domain = email.Substring(atIndex);
-            var visiblePrefix = localPart.Length > 0 ? localPart[0].ToString() : "*";
-            return $"{visiblePrefix}***{domain}";
-        }
 
         /// <summary>Builds the invitation's HTML body.</summary>
         /// <param name="displayName">The invitee's name, as they gave it.</param>
