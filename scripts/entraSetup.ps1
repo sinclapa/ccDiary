@@ -168,8 +168,18 @@ try {
                 resourceAppId = "00000003-0000-0000-c000-000000000000"
                 resourceAccess = @(
                     @{
-                        # User.Invite.All (Application permission)
+                        # User.Invite.All (Application permission): invite approved people as guests
                         id   = "09850681-111b-4a89-9bed-3f2cae46d706"
+                        type = "Role"
+                    },
+                    @{
+                        # User.Read.All (Application permission): check a removed user is a guest
+                        id   = "df021288-bdef-4463-88db-98f22de89214"
+                        type = "Role"
+                    },
+                    @{
+                        # User.DeleteRestore.All (Application permission): delete a removed user's guest account
+                        id   = "eccc023d-eccf-4e7b-9683-8813ab36cecc"
                         type = "Role"
                     }
                 )
@@ -258,20 +268,32 @@ try {
         Write-Host "  Diary.Seed role already assigned."
     }
 
-    # Grant admin consent for User.Invite.All on Microsoft Graph
-    Write-Host "  Granting User.Invite.All consent to service principal..."
+    # Grant admin consent for the Graph application permissions. User.Invite.All sends the
+    # invitations; User.Read.All and User.DeleteRestore.All let removing a user on the admin page
+    # delete their guest account (GraphService checks the account is a guest before deleting).
     $graphSpId = az ad sp show --id "00000003-0000-0000-c000-000000000000" --query "id" -o tsv 2>$null
     if ($graphSpId) {
-        $userInviteAllRoleId = "09850681-111b-4a89-9bed-3f2cae46d706"
+        $graphRoles = [ordered]@{
+            "User.Invite.All"        = "09850681-111b-4a89-9bed-3f2cae46d706"
+            "User.Read.All"          = "df021288-bdef-4463-88db-98f22de89214"
+            "User.DeleteRestore.All" = "eccc023d-eccf-4e7b-9683-8813ab36cecc"
+        }
         $existingGrant = az rest --method GET `
             --uri "https://graph.microsoft.com/v1.0/servicePrincipals/${spId}/appRoleAssignments" `
             --output json | ConvertFrom-Json
-        $alreadyGranted = $existingGrant.value | Where-Object { $_.appRoleId -eq $userInviteAllRoleId -and $_.resourceId -eq $graphSpId }
-        if (-not $alreadyGranted) {
+        foreach ($roleName in $graphRoles.Keys) {
+            $roleId = $graphRoles[$roleName]
+            $alreadyGranted = $existingGrant.value | Where-Object { $_.appRoleId -eq $roleId -and $_.resourceId -eq $graphSpId }
+            if ($alreadyGranted) {
+                Write-Host "  $roleName already granted."
+                continue
+            }
+
+            Write-Host "  Granting $roleName consent to service principal..."
             $grantBody = @{
                 principalId = $spId
                 resourceId  = $graphSpId
-                appRoleId   = $userInviteAllRoleId
+                appRoleId   = $roleId
             } | ConvertTo-Json
             $tempGrantFile = [System.IO.Path]::GetTempFileName()
             try {
@@ -280,12 +302,10 @@ try {
                     --uri "https://graph.microsoft.com/v1.0/servicePrincipals/${spId}/appRoleAssignments" `
                     --headers "Content-Type=application/json" `
                     --body "@-" 2>&1 | Out-Null
-                Write-Host "  User.Invite.All granted."
+                Write-Host "  $roleName granted."
             } finally {
                 Remove-Item -Path $tempGrantFile -Force -ErrorAction SilentlyContinue
             }
-        } else {
-            Write-Host "  User.Invite.All already granted."
         }
     } else {
         Write-Host "  WARNING: Could not find Microsoft Graph service principal - skipping consent grant." -ForegroundColor Yellow

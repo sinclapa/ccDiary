@@ -45,6 +45,12 @@ namespace ccDiaryApiTest
         public string GraphRedeemUrl { get; set; } = "https://test-redeem.example.com";
 
         /// <summary>
+        /// Gets or sets what the mocked <see cref="IGraphService"/> reports when a removed user's
+        /// Entra account is deleted. Reset it after changing it: the factory is shared.
+        /// </summary>
+        public GuestRemoval GuestRemoval { get; set; } = GuestRemoval.Removed;
+
+        /// <summary>
         /// Removes every diary, entry, user and access request, plus the blobs that
         /// belong to them. Call from [TestInitialize] to get a clean state.
         /// </summary>
@@ -144,6 +150,9 @@ namespace ccDiaryApiTest
                 graphMock
                     .Setup(g => g.SendInvitationAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<string?>()))
                     .ReturnsAsync(() => GraphRedeemUrl);
+                graphMock
+                    .Setup(g => g.RemoveGuestAsync(It.IsAny<string>()))
+                    .ReturnsAsync(() => GuestRemoval);
                 services.AddScoped<IGraphService>(_ => graphMock.Object);
 
                 var emailMock = new Mock<IEmailService>();

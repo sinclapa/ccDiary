@@ -138,6 +138,84 @@ namespace ccDiaryApiTest.v1
             Assert.AreEqual(string.Empty, await service.SendInvitationAsync("invitee@test.example", "Invitee", null));
         }
 
+        [TestMethod]
+        public async Task RemoveGuestAsync_ForAGuest_LooksItUpThenDeletesIt()
+        {
+            var id = Guid.NewGuid();
+            var graph = new StubGraphHandler(
+                (HttpStatusCode.OK, "{\"userType\":\"Guest\"}"),
+                (HttpStatusCode.NoContent, string.Empty));
+            var service = new TokenStubbedGraphService(BuildConfig(), graph, new RecordingLogger());
+
+            Assert.AreEqual(GuestRemoval.Removed, await service.RemoveGuestAsync(id.ToString()));
+
+            CollectionAssert.AreEqual(
+                new[]
+                {
+                    $"GET https://graph.microsoft.com/v1.0/users/{id}?$select=userType",
+                    $"DELETE https://graph.microsoft.com/v1.0/users/{id}",
+                },
+                graph.Requests);
+            Assert.AreEqual("Bearer stub-token", graph.Authorization);
+        }
+
+        [TestMethod]
+        public async Task RemoveGuestAsync_ForAMember_NeverDeletesIt()
+        {
+            var graph = new StubGraphHandler((HttpStatusCode.OK, "{\"userType\":\"Member\"}"));
+            var service = new TokenStubbedGraphService(BuildConfig(), graph, new RecordingLogger());
+
+            Assert.AreEqual(GuestRemoval.NotGuest, await service.RemoveGuestAsync(Guid.NewGuid().ToString()));
+            Assert.IsFalse(graph.Requests.Any(r => r.StartsWith("DELETE", StringComparison.Ordinal)));
+        }
+
+        [TestMethod]
+        [DataRow(HttpStatusCode.NotFound, HttpStatusCode.NoContent, GuestRemoval.NotFound, DisplayName = "no such account")]
+        [DataRow(HttpStatusCode.OK, HttpStatusCode.NotFound, GuestRemoval.NotFound, DisplayName = "gone before the delete")]
+        [DataRow(HttpStatusCode.Forbidden, HttpStatusCode.NoContent, GuestRemoval.Failed, DisplayName = "look-up refused")]
+        [DataRow(HttpStatusCode.OK, HttpStatusCode.Forbidden, GuestRemoval.Failed, DisplayName = "delete refused")]
+        public async Task RemoveGuestAsync_ReportsWhatGraphSaid(HttpStatusCode lookup, HttpStatusCode delete, GuestRemoval expected)
+        {
+            var graph = new StubGraphHandler(
+                (lookup, lookup == HttpStatusCode.OK ? "{\"userType\":\"Guest\"}" : "{\"error\":{\"code\":\"Authorization_RequestDenied\",\"message\":\"Denied for a@b.example\"}}"),
+                (delete, delete == HttpStatusCode.Forbidden ? "{\"error\":{\"code\":\"Authorization_RequestDenied\"}}" : string.Empty));
+            var logger = new RecordingLogger();
+            var service = new TokenStubbedGraphService(BuildConfig(), graph, logger);
+
+            Assert.AreEqual(expected, await service.RemoveGuestAsync(Guid.NewGuid().ToString()));
+
+            var logged = string.Join("\n", logger.Messages);
+            Assert.IsFalse(logged.Contains("a@b.example", StringComparison.Ordinal), logged);
+            if (expected == GuestRemoval.Failed)
+            {
+                StringAssert.Contains(logged, "Authorization_RequestDenied");
+            }
+        }
+
+        [TestMethod]
+        public async Task RemoveGuestAsync_WhenGraphCannotBeReached_ReportsFailed()
+        {
+            var service = new TokenStubbedGraphService(BuildConfig(), new StubGraphHandler(), new RecordingLogger());
+
+            Assert.AreEqual(GuestRemoval.Failed, await service.RemoveGuestAsync(Guid.NewGuid().ToString()));
+        }
+
+        [TestMethod]
+        public async Task RemoveGuestAsync_WithoutGraphCredentials_ReportsNotConfigured()
+        {
+            Assert.AreEqual(GuestRemoval.NotConfigured, await CreateService(BuildConfig(clientSecret: null)).RemoveGuestAsync(Guid.NewGuid().ToString()));
+        }
+
+        [TestMethod]
+        public async Task RemoveGuestAsync_ForAnIdThatIsNotAGuid_CallsNothing()
+        {
+            var graph = new StubGraphHandler((HttpStatusCode.OK, "{\"userType\":\"Guest\"}"));
+            var service = new TokenStubbedGraphService(BuildConfig(), graph, new RecordingLogger());
+
+            Assert.AreEqual(GuestRemoval.NotFound, await service.RemoveGuestAsync("../me"));
+            Assert.AreEqual(0, graph.Requests.Count);
+        }
+
         private static IConfiguration BuildConfig(
             string? tenantId = "test-tenant-id",
             string? clientId = "test-client-id",
@@ -200,27 +278,46 @@ namespace ccDiaryApiTest.v1
             }
         }
 
-        /// <summary>Answers every request with one canned Graph response and records what was sent.</summary>
+        /// <summary>
+        /// Answers requests with canned Graph responses in turn (the last repeats) and records what
+        /// was sent. With no responses it fails as an unreachable Graph would.
+        /// </summary>
         private sealed class StubGraphHandler : HttpMessageHandler
         {
-            private readonly HttpStatusCode _status;
-            private readonly string _response;
+            private readonly Queue<(HttpStatusCode Status, string Body)> _responses;
+            private (HttpStatusCode Status, string Body) _last;
 
             public StubGraphHandler(HttpStatusCode status, string response)
+                : this((status, response))
             {
-                _status = status;
-                _response = response;
+            }
+
+            public StubGraphHandler(params (HttpStatusCode Status, string Body)[] responses)
+            {
+                _responses = new Queue<(HttpStatusCode, string)>(responses);
             }
 
             public string? Authorization { get; private set; }
 
             public string Body { get; private set; } = string.Empty;
 
+            public List<string> Requests { get; } = new List<string>();
+
             protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
             {
+                Requests.Add($"{request.Method} {request.RequestUri}");
                 Authorization = request.Headers.Authorization?.ToString();
                 Body = request.Content == null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken);
-                return new HttpResponseMessage(_status) { Content = new StringContent(_response) };
+                if (_responses.Count > 0)
+                {
+                    _last = _responses.Dequeue();
+                }
+                else if (_last == default)
+                {
+                    throw new HttpRequestException("Graph unreachable.");
+                }
+
+                return new HttpResponseMessage(_last.Status) { Content = new StringContent(_last.Body) };
             }
         }
 

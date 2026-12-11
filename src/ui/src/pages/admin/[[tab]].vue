@@ -318,6 +318,7 @@
     approveRequest,
     declineRequest,
     deleteRequest,
+    type EntraAccountOutcome,
     getAllRequests,
     getUsers,
     removeUser,
@@ -330,7 +331,7 @@
   const requests = ref<AccessRequest[]>([])
   const processingId = ref<string | null>(null)
   const feedbackMessage = ref('')
-  const feedbackType = ref<'success' | 'error'>('success')
+  const feedbackType = ref<'success' | 'warning' | 'error'>('success')
   const redeemUrl = ref<string | null>(null)
   type Tab = 'pending' | 'approved' | 'declined' | 'users'
   const tabs: readonly Tab[] = ['pending', 'approved', 'declined', 'users']
@@ -678,7 +679,7 @@
   function askRemove (user: AppUser) {
     ask({
       title: `Remove ${user.displayName}?`,
-      detail: 'They lose their access straight away and can only read. Their diaries stay. To let them back in, approve a new request from them.',
+      detail: 'They lose their access straight away and can only read, and their guest account is deleted from Entra. Their diaries stay. To let them back in, approve a new request from them: they will get a fresh invitation.',
       confirmLabel: 'Remove',
       color: 'error',
       run: () => remove(user),
@@ -690,12 +691,29 @@
     const result = await removeUser(user.userId)
     busyUserId.value = null
     if (result.ok) {
-      feedbackType.value = 'success'
-      feedbackMessage.value = `${user.displayName} has been removed.`
+      feedbackType.value = result.entraAccount === 'failed' ? 'warning' : 'success'
+      feedbackMessage.value = removedMessage(user.displayName, result.entraAccount)
       await load()
     } else {
       feedbackType.value = 'error'
       feedbackMessage.value = result.message ?? 'Failed to remove the user. Please try again.'
+    }
+  }
+
+  function removedMessage (name: string, entraAccount: EntraAccountOutcome | null) {
+    switch (entraAccount) {
+      case 'removed': {
+        return `${name} has been removed, and their guest account deleted from Entra.`
+      }
+      case 'not-guest': {
+        return `${name} has been removed. Their Entra account belongs to the directory rather than being a guest, so it was kept.`
+      }
+      case 'failed': {
+        return `${name} has been removed, but their guest account could not be deleted from Entra. Delete it in the Entra admin centre.`
+      }
+      default: {
+        return `${name} has been removed.`
+      }
     }
   }
 

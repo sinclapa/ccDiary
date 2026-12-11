@@ -185,7 +185,16 @@ describe('adminService', () => {
       const result = await removeUser('u1')
 
       expect(globalThis.fetch).toHaveBeenCalledWith(new URL('v1/Admin/RemoveUser/u1', baseUrl), { method: 'DELETE' })
-      expect(result).toEqual({ ok: false, message: 'You cannot remove yourself.' })
+      expect(result).toEqual({ ok: false, message: 'You cannot remove yourself.', entraAccount: null })
+    })
+
+    it.each([
+      ['what became of the Entra account', async () => ({ entraAccount: 'not-guest' }), 'not-guest'],
+      ['nothing when the API does not say', async () => ({}), null],
+      ['nothing when the body is not JSON', async () => { throw new SyntaxError('not json') }, null],
+    ])('removeUser passes on %s', async (_what, json, expected) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json } as unknown as Response)
+      expect(await removeUser('u1')).toEqual({ ok: true, message: null, entraAccount: expected })
     })
 
     it.each([
@@ -193,7 +202,7 @@ describe('adminService', () => {
       ['a body that is not JSON', async () => { throw new SyntaxError('not json') }],
     ])('a refusal with %s has no message', async (_what, json) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, json } as unknown as Response)
-      expect(await removeUser('u1')).toEqual({ ok: false, message: null })
+      expect(await removeUser('u1')).toEqual({ ok: false, message: null, entraAccount: null })
     })
   })
 })
