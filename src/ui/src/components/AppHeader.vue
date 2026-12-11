@@ -25,12 +25,56 @@
       >
         <v-icon>{{ themeIcon }}</v-icon>
       </v-btn>
-      <div v-if="state.isAuthenticated" class="tooltip-wrap">
-        <v-btn id="logout" aria-label="Log out" icon @click="handleLogout">
-          <v-icon>$mdi-account-circle</v-icon>
-        </v-btn>
-        <span class="user-tooltip">Logout {{ state.user?.name }}</span>
-      </div>
+      <v-menu v-if="state.isAuthenticated" location="bottom end" offset="6">
+        <template #activator="{ props: menuProps }">
+          <v-btn
+            id="account-menu"
+            v-bind="menuProps"
+            :aria-label="`Account menu for ${displayName}`"
+            icon
+          >
+            <v-avatar v-if="initials" class="account-initials" color="primary" size="34">{{ initials }}</v-avatar>
+            <v-icon v-else>$mdi-account-circle</v-icon>
+          </v-btn>
+        </template>
+        <v-card class="account-card" max-width="340" min-width="280">
+          <div class="d-flex align-center ga-3 pa-4">
+            <v-avatar class="account-initials" color="primary" size="44">
+              <span v-if="initials">{{ initials }}</span>
+              <v-icon v-else>$mdi-account-circle</v-icon>
+            </v-avatar>
+            <div class="account-identity">
+              <div id="account-name" class="text-body-1 font-weight-medium text-truncate">{{ displayName }}</div>
+              <div v-if="email" id="account-username" class="text-body-2 text-medium-emphasis text-truncate">{{ email }}</div>
+              <v-chip
+                v-if="roleLabel"
+                id="account-role"
+                class="mt-1"
+                color="primary"
+                size="x-small"
+                variant="tonal"
+              >{{ roleLabel }}</v-chip>
+            </div>
+          </div>
+          <v-divider />
+          <v-list density="comfortable">
+            <v-list-item
+              id="switch-account"
+              prepend-icon="$mdi-account-switch"
+              subtitle="Sign in as someone else"
+              title="Switch account"
+              @click="handleSwitchAccount"
+            />
+            <v-list-item
+              id="logout"
+              prepend-icon="$mdi-logout"
+              subtitle="You stay on this page"
+              title="Sign out"
+              @click="handleLogout"
+            />
+          </v-list>
+        </v-card>
+      </v-menu>
       <v-btn
         v-else
         id="login"
@@ -48,6 +92,13 @@
       <v-btn v-if="!state.isAuthenticated" size="small" to="/register" variant="text">Join</v-btn>
       <v-btn v-if="authStore.isAdmin" size="small" to="/admin" variant="text">Admin</v-btn>
     </nav>
+
+    <v-snackbar id="signed-out-notice" v-model="signedOutNotice" location="bottom" timeout="8000">
+      You're signed out. Next time you sign in, you'll choose which account to use.
+      <template #actions>
+        <v-btn color="primary" variant="text" @click="signInFromNotice">Sign in</v-btn>
+      </template>
+    </v-snackbar>
   </header>
 </template>
 
@@ -123,6 +174,29 @@
     }
   })
 
+  // A personal Microsoft account's token carries no preferred_username, so MSAL has no username
+  // for it; the app's own record of the user has the address it was invited at.
+  const email = computed(() => state.user?.username || authStore.appUser?.email || '')
+
+  const displayName = computed(() => state.user?.name || email.value || 'you')
+
+  /** One or two letters for the account button: first and last word of the name. */
+  const initials = computed(() => {
+    const words = (state.user?.name ?? '').trim().split(/\s+/).filter(Boolean)
+    if (words.length === 0) return ''
+    const first = words[0]!.charAt(0)
+    const last = words.length > 1 ? words.at(-1)!.charAt(0) : ''
+    return (first + last).toUpperCase()
+  })
+
+  const roleLabel = computed(() => {
+    if (authStore.isAdmin) return 'Admin'
+    if (authStore.isContributor) return 'Contributor'
+    return ''
+  })
+
+  const signedOutNotice = ref(false)
+
   const handleLogin = async () => {
     await login()
     if (state.isAuthenticated) {
@@ -133,12 +207,32 @@
     }
   }
 
+  // Another account may hold a different role, or none, so its role is looked up afresh and the
+  // admin pages are left if it is not an admin. Cancelling the picker, or choosing the account
+  // already in use, changes nothing.
+  const handleSwitchAccount = async () => {
+    const previous = state.user?.homeAccountId
+    const account = await login({ selectAccount: true })
+    if (!account || account.homeAccountId === previous) return
+    authStore.clearAppUser()
+    await authStore.fetchAppUser()
+    if (router.currentRoute.value.path.startsWith('/admin') && !authStore.isAdmin) {
+      await router.replace('/')
+    }
+  }
+
   const handleLogout = async () => {
     authStore.clearAppUser()
     if (router.currentRoute.value.path.startsWith('/admin')) {
       await router.replace('/')
     }
     await logout()
+    signedOutNotice.value = !state.isAuthenticated
+  }
+
+  const signInFromNotice = async () => {
+    signedOutNotice.value = false
+    await handleLogin()
   }
 
   const initialize = async () => {
@@ -238,29 +332,17 @@
   display: none;
 }
 
-.tooltip-wrap {
-  position: relative;
-  display: inline-flex;
-}
-
-.user-tooltip {
-  position: absolute;
-  top: calc(100% + 6px);
-  right: 0;
-  background: rgb(var(--v-theme-primary));
+.account-initials {
   color: #fff;
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 0.75rem;
-  white-space: nowrap;
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-  z-index: 1001;
+  font-size: 0.875rem;
+  font-weight: 700;
 }
 
-.tooltip-wrap:hover .user-tooltip {
-  opacity: 1;
+.account-identity {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
 }
 
 .env-badge {
