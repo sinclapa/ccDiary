@@ -138,6 +138,70 @@ namespace ccDiaryApi.Services
             });
         }
 
+        /// <inheritdoc/>
+        public async Task<IReadOnlyList<AppUserDto>> GetAllAsync()
+        {
+            var rows = await TableJson.QueryAsync(
+                _tables.AppUsers,
+                TableClient.CreateQueryFilter($"PartitionKey eq {StorageKeys.UserPartition}"));
+
+            return rows
+                .Select(TableJson.FromEntity<AppUserDto>)
+                .Where(u => u != null)
+                .Select(u => u!)
+                .OrderBy(u => u.DisplayName, StringComparer.OrdinalIgnoreCase)
+                .ToList();
+        }
+
+        /// <inheritdoc/>
+        public async Task<AppUserDto?> GetByIdAsync(Guid userId)
+        {
+            // Rows are keyed by oid; the id is a broken-out column.
+            var rows = await TableJson.QueryAsync(
+                _tables.AppUsers,
+                TableClient.CreateQueryFilter(
+                    $"PartitionKey eq {StorageKeys.UserPartition} and UserId eq {userId.ToString()}"));
+
+            return rows.Count == 0 ? null : TableJson.FromEntity<AppUserDto>(rows[0]);
+        }
+
+        /// <inheritdoc/>
+        public async Task<AppUserDto> SetRoleAsync(Guid userId, AppRole role, string actingOid)
+        {
+            var user = await RequireOtherUserAsync(userId, actingOid, "change your own role");
+            user.Role = role;
+            await UpsertAsync(user);
+            return user;
+        }
+
+        /// <inheritdoc/>
+        public async Task RemoveAsync(Guid userId, string actingOid)
+        {
+            var user = await RequireOtherUserAsync(userId, actingOid, "remove yourself");
+
+            // The email claim stays: it still ties the address to this account, so if they are
+            // approved again it is this account that gets back in, not another with the address.
+            await _tables.AppUsers.DeleteEntityAsync(StorageKeys.UserPartition, StorageKeys.SanitiseKey(user.EntraObjectId));
+        }
+
+        /// <summary>
+        /// Loads a user an administrator is about to change, refusing their own account: an admin
+        /// who demotes or removes themselves could leave nobody able to administer the site, and
+        /// refusing it means there is always at least one admin, the one acting.
+        /// </summary>
+        private async Task<AppUserDto> RequireOtherUserAsync(Guid userId, string actingOid, string action)
+        {
+            var user = await GetByIdAsync(userId)
+                ?? throw new KeyNotFoundException($"User {userId} not found.");
+
+            if (string.Equals(user.EntraObjectId, actingOid, StringComparison.Ordinal))
+            {
+                throw new InvalidOperationException($"You cannot {action}.");
+            }
+
+            return user;
+        }
+
         private async Task<AccessRequestDto?> FindApprovedRequestAsync(string email)
         {
             // CreateQueryFilter escapes the interpolated values; building the filter by

@@ -18,6 +18,7 @@
       <v-tab value="pending">Pending</v-tab>
       <v-tab value="approved">Approved</v-tab>
       <v-tab value="declined">Declined</v-tab>
+      <v-tab value="users">Users</v-tab>
     </v-tabs>
     <v-tabs-window v-model="tab">
       <v-tabs-window-item value="pending">
@@ -172,23 +173,76 @@
           </template>
         </v-data-table>
       </v-tabs-window-item>
+      <v-tabs-window-item value="users">
+        <v-data-table
+          :headers="userHeaders"
+          item-value="userId"
+          :items="visibleUsers"
+          :no-data-text="search ? 'No users match your search' : 'No users'"
+        >
+          <template #item.displayName="{ item }">
+            {{ item.displayName }}<span v-if="isSelf(item)" class="text-medium-emphasis"> (you)</span>
+          </template>
+          <template #item.role="{ item }">
+            <v-chip
+              :color="item.role === 'diary-admin' ? 'primary' : undefined"
+              size="small"
+              variant="tonal"
+            >
+              {{ roleLabel(item.role) }}
+            </v-chip>
+          </template>
+          <template #item.createdAt="{ item }">
+            {{ item.createdAt ? formatDateTime(item.createdAt) : '—' }}
+          </template>
+          <template #item.actions="{ item }">
+            <div class="d-flex gap-2">
+              <v-btn
+                :id="item.userId + '_role'"
+                color="primary"
+                :disabled="isSelf(item)"
+                :loading="busyUserId === item.userId"
+                size="small"
+                variant="tonal"
+                @click="askRole(item)"
+              >
+                {{ item.role === 'diary-admin' ? 'Make contributor' : 'Make admin' }}
+              </v-btn>
+              <v-btn
+                :id="item.userId + '_remove'"
+                color="error"
+                :disabled="isSelf(item)"
+                :loading="busyUserId === item.userId"
+                size="small"
+                variant="tonal"
+                @click="askRemove(item)"
+              >
+                Remove
+              </v-btn>
+            </div>
+          </template>
+        </v-data-table>
+        <p class="text-body-small text-medium-emphasis mt-2">
+          You cannot change your own role or remove yourself, so there is always an admin.
+        </p>
+      </v-tabs-window-item>
     </v-tabs-window>
 
     <v-dialog v-model="confirmOpen" max-height="90dvh" max-width="480" scrollable>
-      <v-card id="bulk-confirm">
-        <v-card-title class="text-wrap">{{ confirmTitle }}</v-card-title>
-        <v-card-text>{{ confirmDetail }}</v-card-text>
+      <v-card v-if="confirmation" id="confirm-dialog">
+        <v-card-title class="text-wrap">{{ confirmation.title }}</v-card-title>
+        <v-card-text>{{ confirmation.detail }}</v-card-text>
         <v-card-actions>
           <v-spacer />
-          <v-btn id="bulk-cancel" :disabled="bulkBusy" variant="text" @click="confirmOpen = false">Cancel</v-btn>
+          <v-btn id="confirm-cancel" :disabled="confirmBusy" variant="text" @click="confirmOpen = false">Cancel</v-btn>
           <v-btn
-            id="bulk-confirm-button"
-            :color="bulkAction === 'approve' ? 'success' : 'error'"
-            :loading="bulkBusy"
+            id="confirm-ok"
+            :color="confirmation.color"
+            :loading="confirmBusy"
             variant="flat"
-            @click="runBulk"
+            @click="runConfirmation"
           >
-            {{ bulkAction === 'approve' ? 'Approve' : 'Decline' }} {{ bulkTargets.length }}
+            {{ confirmation.confirmLabel }}
           </v-btn>
         </v-card-actions>
       </v-card>
@@ -213,7 +267,18 @@
 <script setup lang="ts">
   import { computed, onMounted, ref, watch } from 'vue'
   import type { AccessRequest } from '@/services/models/accessRequest'
-  import { approveRequest, declineRequest, deleteRequest, getAllRequests, resendInvitation } from '@/services/modules/adminService'
+  import type { AppUser, AppUserRole } from '@/services/models/appUser'
+  import {
+    approveRequest,
+    declineRequest,
+    deleteRequest,
+    getAllRequests,
+    getUsers,
+    removeUser,
+    resendInvitation,
+    setUserRole,
+  } from '@/services/modules/adminService'
+  import { useAuthStore } from '@/stores/auth'
 
   const loading = ref(false)
   const requests = ref<AccessRequest[]>([])
@@ -224,17 +289,46 @@
   const redeemUrl = ref<string | null>(null)
   const search = ref<string | null>('')
   const selected = ref<string[]>([])
+  const users = ref<AppUser[]>([])
+  const busyUserId = ref<string | null>(null)
+  const authStore = useAuthStore()
+
+  /** What the confirmation dialog asks, and what happens when the admin agrees. */
+  interface Confirmation {
+    title: string
+    detail: string
+    confirmLabel: string
+    color: string
+    run: () => Promise<void>
+  }
+
   const confirmOpen = ref(false)
-  const bulkAction = ref<'approve' | 'decline'>('approve')
-  const bulkTargets = ref<AccessRequest[]>([])
-  const bulkBusy = ref(false)
+  const confirmation = ref<Confirmation | null>(null)
+  const confirmBusy = ref(false)
+  const bulkBusy = computed(() => confirmBusy.value && tab.value === 'pending')
+
+  function ask (c: Confirmation) {
+    confirmation.value = c
+    confirmOpen.value = true
+  }
+
+  async function runConfirmation () {
+    if (!confirmation.value) return
+    confirmBusy.value = true
+    try {
+      await confirmation.value.run()
+    } finally {
+      confirmBusy.value = false
+      confirmOpen.value = false
+    }
+  }
 
   /** The request's date and time in the viewer's own time zone; the API sends UTC. */
   function formatDateTime (iso: string) {
     return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   }
 
-  function matchesSearch (r: AccessRequest) {
+  function matchesSearch (r: { displayName: string, email: string }) {
     const term = (search.value ?? '').trim().toLowerCase()
     return term === '' || r.displayName.toLowerCase().includes(term) || r.email.toLowerCase().includes(term)
   }
@@ -256,12 +350,19 @@
 
   const plural = (n: number) => n === 1 ? 'request' : 'requests'
 
-  const confirmTitle = computed(() =>
-    `${bulkAction.value === 'approve' ? 'Approve' : 'Decline'} ${bulkTargets.value.length} ${plural(bulkTargets.value.length)}?`)
+  const visibleUsers = computed(() => users.value.filter(u => matchesSearch(u)))
 
-  const confirmDetail = computed(() => bulkAction.value === 'approve'
-    ? 'An invitation to join will be emailed to each of them.'
-    : 'They will move to Declined. No email is sent.')
+  const userHeaders = [
+    { title: 'Name', value: 'displayName' },
+    { title: 'Email', value: 'email' },
+    { title: 'Role', value: 'role' },
+    { title: 'Joined', value: 'createdAt' },
+    { title: 'Actions', value: 'actions', sortable: false },
+  ]
+
+  const roleLabel = (role: AppUserRole) => role === 'diary-admin' ? 'Admin' : 'Contributor'
+
+  const isSelf = (user: AppUser) => user.userId === authStore.appUser?.userId
 
   const pendingHeaders = [
     { title: 'Name', value: 'displayName' },
@@ -289,7 +390,9 @@
   async function load () {
     loading.value = true
     try {
-      requests.value = await getAllRequests()
+      const [loadedRequests, loadedUsers] = await Promise.all([getAllRequests(), getUsers()])
+      requests.value = loadedRequests
+      users.value = loadedUsers
       const pendingIds = new Set(requests.value.filter(r => r.status === 'pending').map(r => r.accessRequestId))
       selected.value = selected.value.filter(id => pendingIds.has(id))
     } finally {
@@ -298,20 +401,26 @@
   }
 
   function askBulk (action: 'approve' | 'decline') {
-    bulkAction.value = action
-    bulkTargets.value = [...selectedPending.value]
-    confirmOpen.value = true
+    const targets = [...selectedPending.value]
+    const n = targets.length
+    ask({
+      title: `${action === 'approve' ? 'Approve' : 'Decline'} ${n} ${plural(n)}?`,
+      detail: action === 'approve'
+        ? 'An invitation to join will be emailed to each of them.'
+        : 'They will move to Declined. No email is sent.',
+      confirmLabel: `${action === 'approve' ? 'Approve' : 'Decline'} ${n}`,
+      color: action === 'approve' ? 'success' : 'error',
+      run: () => runBulk(action, targets),
+    })
   }
 
   // One at a time: each approval sends an Entra invitation, and the API is not asked to
   // absorb a burst of them.
-  async function runBulk () {
-    const action = bulkAction.value
-    bulkBusy.value = true
+  async function runBulk (action: 'approve' | 'decline', targets: AccessRequest[]) {
     clearFeedback()
     const failed: AccessRequest[] = []
     let invited = 0
-    for (const item of bulkTargets.value) {
+    for (const item of targets) {
       let ok: boolean
       if (action === 'approve') {
         const result = await approveRequest(item.accessRequestId)
@@ -322,9 +431,7 @@
       }
       if (!ok) failed.push(item)
     }
-    const done = bulkTargets.value.length - failed.length
-    bulkBusy.value = false
-    confirmOpen.value = false
+    const done = targets.length - failed.length
     selected.value = []
 
     const verb = action === 'approve' ? 'approved' : 'declined'
@@ -401,6 +508,57 @@
     } else {
       feedbackType.value = 'error'
       feedbackMessage.value = 'Failed to delete record. Please try again.'
+    }
+  }
+
+  function askRole (user: AppUser) {
+    const toAdmin = user.role !== 'diary-admin'
+    ask({
+      title: toAdmin ? `Make ${user.displayName} an admin?` : `Make ${user.displayName} a contributor?`,
+      detail: toAdmin
+        ? 'Admins can approve requests, manage users and edit every diary.'
+        : 'They will keep their own diaries but can no longer manage requests or users, or edit other people\'s diaries.',
+      confirmLabel: toAdmin ? 'Make admin' : 'Make contributor',
+      color: 'primary',
+      run: () => changeRole(user, toAdmin ? 'diary-admin' : 'diary-contributor'),
+    })
+  }
+
+  async function changeRole (user: AppUser, role: AppUserRole) {
+    busyUserId.value = user.userId
+    const result = await setUserRole(user.userId, role)
+    busyUserId.value = null
+    if (result.ok) {
+      feedbackType.value = 'success'
+      feedbackMessage.value = `${user.displayName} is now ${role === 'diary-admin' ? 'an admin' : 'a contributor'}.`
+      await load()
+    } else {
+      feedbackType.value = 'error'
+      feedbackMessage.value = result.message ?? 'Failed to change the role. Please try again.'
+    }
+  }
+
+  function askRemove (user: AppUser) {
+    ask({
+      title: `Remove ${user.displayName}?`,
+      detail: 'They lose their access straight away and can only read. Their diaries stay. To let them back in, approve a new request from them.',
+      confirmLabel: 'Remove',
+      color: 'error',
+      run: () => remove(user),
+    })
+  }
+
+  async function remove (user: AppUser) {
+    busyUserId.value = user.userId
+    const result = await removeUser(user.userId)
+    busyUserId.value = null
+    if (result.ok) {
+      feedbackType.value = 'success'
+      feedbackMessage.value = `${user.displayName} has been removed.`
+      await load()
+    } else {
+      feedbackType.value = 'error'
+      feedbackMessage.value = result.message ?? 'Failed to remove the user. Please try again.'
     }
   }
 

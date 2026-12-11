@@ -196,6 +196,28 @@ namespace ccDiaryApi.Services
             return request.InviteRedeemUrl;
         }
 
+        /// <inheritdoc/>
+        public async Task<int> RevokeApprovalsAsync(string email, string adminOid)
+        {
+            var admin = await RequireAdminAsync(adminOid);
+
+            // The same match UserService uses to admit someone on first sign-in, so whatever
+            // would let them back in is exactly what is changed here.
+            var approved = await QueryAsync(
+                TableClient.CreateQueryFilter(
+                    $"PartitionKey eq {StorageKeys.RequestPartition} and Status eq {RequestStatus.Approved.ToStoredValue()} and Email eq {email}"));
+
+            foreach (var request in approved)
+            {
+                request.Status = RequestStatus.Declined;
+                request.ProcessedAt = DateTime.UtcNow;
+                request.ProcessedByUserId = admin.UserId;
+                await UpsertAsync(request);
+            }
+
+            return approved.Count;
+        }
+
         private static string RowKey(Guid requestId) => requestId.ToString("N");
 
         private async Task<List<AccessRequestDto>> QueryAsync(string filter)

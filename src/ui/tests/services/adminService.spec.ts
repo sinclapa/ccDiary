@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { approveRequest, declineRequest, deleteRequest, getAllRequests, resendInvitation } from '@/services/modules/adminService'
+import { approveRequest, declineRequest, deleteRequest, getAllRequests, getUsers, removeUser, resendInvitation, setUserRole } from '@/services/modules/adminService'
 import type { AccessRequest } from '@/services/models/accessRequest'
 
 const baseUrl = 'http://localhost'
@@ -152,6 +152,48 @@ describe('adminService', () => {
       const result = await resendInvitation('req-1')
 
       expect(result).toEqual({ ok: false, redeemUrl: null })
+    })
+  })
+
+  describe('users', () => {
+    it('getUsers returns the users, or none on failure', async () => {
+      const user = { userId: 'u1', displayName: 'Jane', email: 'j@example.com', role: 'diary-contributor', entraObjectId: 'o1' }
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true, json: async () => [user] } as Response)
+      expect(await getUsers()).toEqual([user])
+      expect(globalThis.fetch).toHaveBeenCalledWith(new URL('v1/Admin/Users', baseUrl))
+
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false } as Response)
+      expect(await getUsers()).toEqual([])
+    })
+
+    it('setUserRole sends the role and reports success', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: true } as Response)
+
+      const result = await setUserRole('u1', 'diary-admin')
+
+      expect(globalThis.fetch).toHaveBeenCalledWith(new URL('v1/Admin/SetRole/u1', baseUrl), {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ role: 'diary-admin' }),
+      })
+      expect(result).toEqual({ ok: true, message: null })
+    })
+
+    it('removeUser deletes and passes on the API\'s reason for refusing', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, json: async () => ({ message: 'You cannot remove yourself.' }) } as Response)
+
+      const result = await removeUser('u1')
+
+      expect(globalThis.fetch).toHaveBeenCalledWith(new URL('v1/Admin/RemoveUser/u1', baseUrl), { method: 'DELETE' })
+      expect(result).toEqual({ ok: false, message: 'You cannot remove yourself.' })
+    })
+
+    it.each([
+      ['no message', async () => ({})],
+      ['a body that is not JSON', async () => { throw new SyntaxError('not json') }],
+    ])('a refusal with %s has no message', async (_what, json) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValue({ ok: false, json } as unknown as Response)
+      expect(await removeUser('u1')).toEqual({ ok: false, message: null })
     })
   })
 })
