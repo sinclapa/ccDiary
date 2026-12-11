@@ -143,12 +143,13 @@ namespace ccDiaryApi.Services
                 }
                 catch (Exception ex)
                 {
-                    _logger.LogError(ex, "Failed to send invitation email to {Email} — Entra invite succeeded. Share redeemUrl manually.", request.Email);
+                    // The request id, not the address: logs leave the app.
+                    _logger.LogError(ex, "Failed to send invitation email for request {RequestId}; the Entra invite succeeded, so share its link by hand.", requestId);
                 }
             }
             else if (_emailService == null)
             {
-                _logger.LogWarning("Email service not configured — invitation email not sent for {Email}.", request.Email);
+                _logger.LogWarning("Email service not configured — invitation email not sent for request {RequestId}.", requestId);
             }
 
             return string.IsNullOrEmpty(redeemUrl) ? null : redeemUrl;
@@ -199,7 +200,7 @@ namespace ccDiaryApi.Services
             }
             else
             {
-                _logger.LogWarning("Email service not configured — resend invitation email not sent for {Email}.", request.Email);
+                _logger.LogWarning("Email service not configured — resend invitation email not sent for request {RequestId}.", requestId);
             }
 
             return request.InviteRedeemUrl;

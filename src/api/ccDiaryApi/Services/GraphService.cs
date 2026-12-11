@@ -7,11 +7,18 @@ namespace ccDiaryApi.Services
     using System.Net.Http.Headers;
     using System.Text;
     using System.Text.Json;
+    using System.Text.RegularExpressions;
     using Microsoft.Identity.Client;
 
     public class GraphService : IGraphService
     {
         private const string GraphInvitationsEndpoint = "https://graph.microsoft.com/v1.0/invitations";
+
+        // Anything shaped like an address. Graph's error messages sometimes quote the invitee's.
+        private static readonly Regex EmailAddress = new Regex(
+            @"[^\s@""'<>]+@[^\s@""'<>]+",
+            RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(100));
 
         private readonly IConfiguration _configuration;
         private readonly IHttpClientFactory _httpClientFactory;
@@ -40,6 +47,7 @@ namespace ccDiaryApi.Services
                 return string.Empty;
             }
 
+            redirectUrl = GraphRedirect(redirectUrl, tenantId);
             var token = await AcquireTokenAsync(tenantId, clientId, clientSecret);
 
             // Suppress Graph's built-in email when SMTP is configured so only the
@@ -77,10 +85,13 @@ namespace ccDiaryApi.Services
             var body = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
+                // Graph's message says why (a member already, a bad redirect URL...); its code alone
+                // is often just "BadRequest". Any address in it is masked before it leaves the app.
                 _logger.LogError(
-                    "Graph invitation failed: {Status} {ErrorCode}",
+                    "Graph invitation failed: {Status} {ErrorCode} {ErrorMessage}",
                     response.StatusCode,
-                    ReadString(body, "error", "code"));
+                    ReadString(body, "error", "code"),
+                    MaskAddresses(ReadString(body, "error", "message")));
                 throw new InvalidOperationException($"Failed to send Entra invitation: {response.StatusCode}");
             }
 
@@ -114,6 +125,44 @@ namespace ccDiaryApi.Services
             catch (JsonException)
             {
                 return null;
+            }
+        }
+
+        /// <summary>
+        /// The redirect to give Graph: the site, unless Graph would refuse it. Graph rejects a local
+        /// or plain-http address ("The invite redirect URL field is invalid"), which is what a local
+        /// run has, so those go to the tenant's My Apps page instead. The invitation email links to
+        /// the site itself, so this only matters to someone who accepts through Microsoft's own link.
+        /// </summary>
+        /// <param name="url">The site the invitee should land on, or null.</param>
+        /// <param name="tenantId">The tenant the invitation is from.</param>
+        /// <returns>A redirect URL Graph accepts.</returns>
+        internal static string GraphRedirect(string? url, string tenantId)
+        {
+            return Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                && uri.Scheme == Uri.UriSchemeHttps
+                && !uri.IsLoopback
+                ? url!
+                : $"https://myapps.microsoft.com/?tenantid={Uri.EscapeDataString(tenantId)}";
+        }
+
+        /// <summary>Replaces anything shaped like an email address, so a message can be logged.</summary>
+        /// <param name="text">The text, or null.</param>
+        /// <returns>The text with each address replaced by a placeholder, or null.</returns>
+        internal static string? MaskAddresses(string? text)
+        {
+            if (text is null)
+            {
+                return null;
+            }
+
+            try
+            {
+                return EmailAddress.Replace(text, "<address>");
+            }
+            catch (RegexMatchTimeoutException)
+            {
+                return "<message withheld>";
             }
         }
 
