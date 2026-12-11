@@ -149,7 +149,7 @@ namespace ccDiaryApiTest.v1
             var result = await service.ResendInvitationAsync(request.AccessRequestId);
 
             Assert.AreEqual("https://test-redeem.example.com", result);
-            emailMock.Verify(e => e.SendInvitationAsync("test@example.com", "Test User", "https://test-redeem.example.com"), Times.Once);
+            emailMock.Verify(e => e.SendInvitationAsync("test@example.com", "Test User", InviteSite), Times.Once);
         }
 
         [TestMethod]
@@ -363,8 +363,28 @@ namespace ccDiaryApiTest.v1
 
             Assert.AreEqual("https://test-redeem.example.com", result);
             emailMock.Verify(
-                e => e.SendInvitationAsync(request.Email, request.DisplayName, "https://test-redeem.example.com"),
+                e => e.SendInvitationAsync(request.Email, request.DisplayName, InviteSite),
                 Times.Once);
+        }
+
+        [TestMethod]
+        public async Task ApproveAsync_WithNoSiteConfigured_EmailsTheRedeemLink()
+        {
+            await _fixture.SeedUserAsync("admin-oid", AppRole.DiaryAdmin);
+            var request = CreatePendingRequest();
+            await SeedRequestAsync(request);
+            var emailMock = new Mock<IEmailService>();
+            var service = new AccessRequestService(
+                _fixture.Tables,
+                new UserService(_fixture.Tables, new ConfigurationBuilder().Build()),
+                CreateMockGraph(),
+                new ConfigurationBuilder().Build(),
+                CreateLogger(),
+                emailMock.Object);
+
+            await service.ApproveAsync(request.AccessRequestId, "admin-oid");
+
+            emailMock.Verify(e => e.SendInvitationAsync(request.Email, request.DisplayName, "https://test-redeem.example.com"), Times.Once);
         }
 
         [TestMethod]

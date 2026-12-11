@@ -103,6 +103,13 @@ namespace ccDiaryApi.Services
             return requests.OrderBy(r => r.RequestedAt).ToList();
         }
 
+        // The email links to the site, not to Microsoft's redeem URL. A message from the app's own
+        // domain whose only link is a Microsoft sign-in page looks like credential phishing, and
+        // Outlook filed it as junk although SPF, DKIM and DMARC all passed. The site signs in through
+        // the tenant's own authority, which accepts a pending invitation on the way (just-in-time
+        // redemption), so the link does the same job. The redeem URL is still kept on the request for
+        // the admin page to copy, and is the fallback when no site is configured.
+
         /// <inheritdoc/>
         public async Task<string?> ApproveAsync(Guid requestId, string adminOid)
         {
@@ -116,10 +123,8 @@ namespace ccDiaryApi.Services
 
             // Land the invitee on the site they asked from (a preview, say, or the custom domain)
             // rather than the one configured for the whole environment.
-            var redeemUrl = await _graphService.SendInvitationAsync(
-                request.Email,
-                request.DisplayName,
-                InviteRedirect.Target(request.RequestedFrom, _configuration));
+            var site = InviteRedirect.Target(request.RequestedFrom, _configuration);
+            var redeemUrl = await _graphService.SendInvitationAsync(request.Email, request.DisplayName, site);
 
             if (!string.IsNullOrEmpty(redeemUrl))
             {
@@ -131,7 +136,7 @@ namespace ccDiaryApi.Services
             {
                 try
                 {
-                    await _emailService.SendInvitationAsync(request.Email, request.DisplayName, redeemUrl);
+                    await _emailService.SendInvitationAsync(request.Email, request.DisplayName, site ?? redeemUrl);
                 }
                 catch (Exception ex)
                 {
@@ -186,7 +191,8 @@ namespace ccDiaryApi.Services
 
             if (_emailService != null)
             {
-                await _emailService.SendInvitationAsync(request.Email, request.DisplayName, request.InviteRedeemUrl);
+                var site = InviteRedirect.Target(request.RequestedFrom, _configuration);
+                await _emailService.SendInvitationAsync(request.Email, request.DisplayName, site ?? request.InviteRedeemUrl);
             }
             else
             {
