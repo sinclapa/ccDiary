@@ -22,6 +22,7 @@ const mockAuthStore = vi.hoisted(() => ({
   appUserUnavailable: false,
   fetchAppUser: vi.fn(),
   clearAppUser: vi.fn(),
+  setSignedOut: vi.fn(),
 }))
 
 vi.mock('@/stores/auth', () => ({
@@ -192,6 +193,15 @@ describe('AppHeader', () => {
     })
   })
 
+  test('records that nobody is signed in when the page opens signed out', async () => {
+    msalServiceSpies.handleRedirect.mockResolvedValue(null)
+    mountHeader()
+    await flushPromises()
+
+    expect(mockAuthStore.setSignedOut).toHaveBeenCalled()
+    expect(mockAuthStore.fetchAppUser).not.toHaveBeenCalled()
+  })
+
   describe('handleLogout redirect', () => {
     beforeEach(() => {
       state.isAuthenticated = true
@@ -224,6 +234,16 @@ describe('AppHeader', () => {
       await clickMenuItem('logout')
 
       expect(mockReplace).toHaveBeenCalledWith('/')
+    })
+
+    test('records that nobody is signed in, so the admin page stops waiting for a role', async () => {
+      const wrapper = mountHeader()
+      await flushPromises()
+
+      await openAccountMenu(wrapper)
+      await clickMenuItem('logout')
+
+      expect(mockAuthStore.setSignedOut).toHaveBeenCalled()
     })
 
     test('does not redirect after logout when not on /admin', async () => {

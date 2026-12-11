@@ -23,8 +23,9 @@ if (import.meta.hot) {
 
 router.beforeEach(to => {
   if (to.path.startsWith('/admin')) {
+    // Before the role is known (a link opened in a new tab) the admin page waits for it itself.
     const authStore = useAuthStore()
-    if (!authStore.isAdmin) return '/'
+    if (authStore.roleResolved && !authStore.isAdmin) return '/'
   }
   if (to.path === '/register' && msalState.isAuthenticated) {
     return '/'
