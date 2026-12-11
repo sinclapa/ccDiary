@@ -66,7 +66,7 @@ describe('admin/index.vue', () => {
   })
 
   it.each([
-    ['the access requests heading', 'Access Requests'],
+    ['the admin heading', 'Admin'],
     ['the request display name', 'John Doe'],
     ['the request email', 'john@example.com'],
   ])('renders %s', async (_what, text) => {
@@ -350,16 +350,122 @@ describe('admin/index.vue', () => {
       expect(wrapper.text()).toContain('No pending requests match your search')
     })
 
-    it('searches the approved and declined tabs too', async () => {
-      await remount([...many, { ...mockApprovedRequest, accessRequestId: 'd2', displayName: 'Erin Declined', email: 'erin@example.com', status: 'declined' }])
-      await wrapper.find('#request-search').setValue('nomatch')
+    const openTab = async (index: number) => {
+      await wrapper.findAll('.v-tab')[index]!.trigger('click')
       await flushPromises()
-      wrapper.findAll('.v-tab')[1]!.trigger('click')
+    }
+
+    const searchField = () => wrapper.find<HTMLInputElement>('#request-search')
+
+    it('keeps a separate search on each tab, labelled for that tab', async () => {
+      await remount([...many, { ...mockApprovedRequest, accessRequestId: 'd2', displayName: 'Erin Declined', email: 'erin@example.com', status: 'declined' }])
+      expect(wrapper.text()).toContain('Search pending requests by name or email')
+      await searchField().setValue('nomatch')
+      await flushPromises()
+
+      await openTab(1)
+      expect(searchField().element.value).toBe('')
+      expect(wrapper.text()).toContain('Search approved requests by name or email')
+      expect(wrapper.text()).toContain('Dave Approved')
+      await searchField().setValue('nomatch')
       await flushPromises()
       expect(wrapper.text()).toContain('No approved requests match your search')
-      wrapper.findAll('.v-tab')[2]!.trigger('click')
+
+      await openTab(2)
+      expect(wrapper.text()).toContain('Erin Declined')
+      await searchField().setValue('nomatch')
       await flushPromises()
       expect(wrapper.text()).toContain('No declined requests match your search')
+
+      await openTab(3)
+      expect(wrapper.text()).toContain('Search users by name or email')
+
+      await openTab(0)
+      expect(searchField().element.value).toBe('nomatch')
+    })
+
+    it('sorts a table when a column heading is clicked', async () => {
+      await remount([
+        pending('z', 'Zoe Last', 'zoe@example.com', '2024-01-01T00:00:00Z'),
+        pending('m', 'Mia Middle', 'mia@example.com', '2024-02-01T00:00:00Z'),
+        pending('a', 'Amy First', 'amy@example.com', '2024-03-01T00:00:00Z'),
+      ])
+      const names = () => wrapper.findAll('tbody tr').map(r => r.text()).map(t => t.split('@')[0])
+      // Oldest request first by default.
+      expect(names()[0]).toContain('Zoe Last')
+
+      const nameHeader = wrapper.findAll('thead th').find(th => th.text().includes('Name'))!
+      await nameHeader.trigger('click')
+      await flushPromises()
+      expect(names()[0]).toContain('Amy First')
+    })
+
+    describe('deleting approved and declined requests in bulk', () => {
+      const approved = (id: string, displayName: string): AccessRequest =>
+        ({ ...mockApprovedRequest, accessRequestId: id, displayName, email: `${id}@example.com`, processedAt: '2024-04-01T00:00:00Z' })
+      const declined = (id: string, displayName: string): AccessRequest =>
+        ({ ...approved(id, displayName), status: 'declined' })
+
+      it('says what deleting does on both tabs', async () => {
+        await remount([approved('p1', 'Pat One'), declined('q1', 'Quinn One')])
+        await openTab(1)
+        expect(wrapper.find('#approved-delete-hint').text()).toContain('Someone who has not signed in yet will no longer be let in automatically')
+        await openTab(2)
+        expect(wrapper.find('#declined-delete-hint').text()).toContain('Declined people can already ask again')
+      })
+
+      it('deletes the ticked approved requests after a count-only confirmation', async () => {
+        await remount([approved('p1', 'Pat One'), approved('p2', 'Pat Two'), approved('p3', 'Pat Three')])
+        await openTab(1)
+        expect(wrapper.find('#bulk-delete-approved').attributes('disabled')).toBeDefined()
+
+        await tick('Pat One', 'Pat Three')
+        expect(wrapper.find('#approved-selection-count').text()).toBe('2 selected')
+        await wrapper.find('#bulk-delete-approved').trigger('click')
+        await flushPromises()
+
+        const dialog = document.querySelector('#confirm-dialog')?.textContent ?? ''
+        expect(dialog).toContain('Delete 2 approved requests?')
+        expect(dialog).toContain('removes only the record')
+        expect(dialog).not.toContain('Pat One')
+
+        dialogButton('confirm-ok')!.click()
+        await flushPromises()
+
+        expect(deleteRequest).toHaveBeenCalledTimes(2)
+        expect(deleteRequest).toHaveBeenCalledWith('p1')
+        expect(deleteRequest).toHaveBeenCalledWith('p3')
+        expect(wrapper.text()).toContain('2 requests deleted.')
+        expect(wrapper.find('#approved-selection-count').text()).toBe('0 selected')
+      })
+
+      it('names the declined requests it could not delete', async () => {
+        vi.mocked(deleteRequest).mockImplementation(async id => id !== 'q2')
+        await remount([declined('q1', 'Quinn One'), declined('q2', 'Quinn Two')])
+        await openTab(2)
+
+        await tick('Quinn One', 'Quinn Two')
+        await wrapper.find('#bulk-delete-declined').trigger('click')
+        await flushPromises()
+        expect(document.querySelector('#confirm-dialog')?.textContent).toContain('Delete 2 declined requests?')
+        dialogButton('confirm-ok')!.click()
+        await flushPromises()
+
+        expect(wrapper.text()).toContain('1 request deleted. Could not delete: Quinn Two. Please try again.')
+      })
+
+      it('drops a ticked row from the selection once it is gone', async () => {
+        await remount([approved('p1', 'Pat One'), approved('p2', 'Pat Two')])
+        await openTab(1)
+        await tick('Pat One')
+        expect(wrapper.find('#approved-selection-count').text()).toBe('1 selected')
+
+        vi.mocked(getAllRequests).mockResolvedValue([approved('p2', 'Pat Two')])
+        await wrapper.find('#p2_delete').trigger('click')
+        await flushPromises()
+
+        expect(wrapper.find('#approved-selection-count').text()).toBe('0 selected')
+      })
     })
 
     it('keeps the bulk buttons disabled until something is ticked', async () => {

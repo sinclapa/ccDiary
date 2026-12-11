@@ -50,10 +50,10 @@ test.describe('Admin API — requires authentication', () => {
 // The important invariant is that no admin content is ever visible.
 
 test.describe('Admin page — non-admin access', () => {
-  test('Access Requests heading is not visible when not authenticated', async ({ page }) => {
+  test('Admin heading is not visible when not authenticated', async ({ page }) => {
     await page.goto('/admin', { waitUntil: 'load', timeout: 25000 })
     // Guard redirects to / — either way the heading should not appear
-    await expect(page.getByRole('heading', { name: 'Access Requests' })).toHaveCount(0)
+    await expect(page.getByRole('heading', { name: 'Admin' })).toHaveCount(0)
   })
 
   test('no approve or decline buttons are shown when not authenticated', async ({ page }) => {

@@ -1,25 +1,26 @@
 <template>
   <v-container>
-    <h1 class="text-headline-small mb-4">Access Requests</h1>
-    <v-text-field
-      id="request-search"
-      v-model="search"
-      aria-label="Search requests by name or email"
-      class="request-search mb-2"
-      clearable
-      density="compact"
-      hide-details
-      label="Search name or email"
-      prepend-inner-icon="$mdi-magnify"
-      variant="outlined"
-    />
-    <v-progress-linear v-if="loading" color="primary" height="2" indeterminate />
+    <h1 class="text-headline-small mb-4">Admin</h1>
     <v-tabs v-model="tab" color="primary">
       <v-tab value="pending">Pending</v-tab>
       <v-tab value="approved">Approved</v-tab>
       <v-tab value="declined">Declined</v-tab>
       <v-tab value="users">Users</v-tab>
     </v-tabs>
+    <v-progress-linear v-if="loading" color="primary" height="2" indeterminate />
+    <!-- One search per tab, under the tabs, so it plainly belongs to the list below it. -->
+    <v-text-field
+      id="request-search"
+      v-model="search"
+      :aria-label="searchLabel"
+      class="request-search mt-4 mb-2"
+      clearable
+      density="compact"
+      hide-details
+      :label="searchLabel"
+      prepend-inner-icon="$mdi-magnify"
+      variant="outlined"
+    />
     <v-tabs-window v-model="tab">
       <v-tabs-window-item value="pending">
         <div v-if="pendingRequests.length > 0" class="bulk-bar d-flex flex-wrap align-center ga-2 my-3">
@@ -47,6 +48,7 @@
         </div>
         <v-data-table
           v-model="selected"
+          v-model:sort-by="pendingSort"
           :headers="pendingHeaders"
           item-value="accessRequestId"
           :items="pendingRequests"
@@ -86,10 +88,28 @@
       </v-tabs-window-item>
 
       <v-tabs-window-item value="approved">
+        <p id="approved-delete-hint" class="text-body-small text-medium-emphasis mt-2">{{ deleteHint.approved }}</p>
+        <div v-if="approvedRequests.length > 0" class="bulk-bar d-flex flex-wrap align-center ga-2 my-3">
+          <span id="approved-selection-count" class="text-body-medium mr-2">{{ selectedApprovedRows.length }} selected</span>
+          <v-btn
+            id="bulk-delete-approved"
+            color="error"
+            :disabled="selectedApprovedRows.length === 0 || bulkBusy"
+            size="small"
+            variant="tonal"
+            @click="askBulkDelete('approved')"
+          >
+            Delete selected
+          </v-btn>
+        </div>
         <v-data-table
+          v-model="selectedApproved"
+          v-model:sort-by="approvedSort"
           :headers="approvedHeaders"
+          item-value="accessRequestId"
           :items="approvedRequests"
           :no-data-text="search ? 'No approved requests match your search' : 'No approved access requests'"
+          show-select
         >
           <template #item.requestedAt="{ item }">
             {{ formatDateTime(item.requestedAt) }}
@@ -128,6 +148,7 @@
                 <v-btn
                   :id="item.accessRequestId + '_delete'"
                   color="primary"
+                  :disabled="bulkBusy"
                   icon
                   :loading="processingId === item.accessRequestId"
                   size="small"
@@ -144,10 +165,28 @@
       </v-tabs-window-item>
 
       <v-tabs-window-item value="declined">
+        <p id="declined-delete-hint" class="text-body-small text-medium-emphasis mt-2">{{ deleteHint.declined }}</p>
+        <div v-if="declinedRequests.length > 0" class="bulk-bar d-flex flex-wrap align-center ga-2 my-3">
+          <span id="declined-selection-count" class="text-body-medium mr-2">{{ selectedDeclinedRows.length }} selected</span>
+          <v-btn
+            id="bulk-delete-declined"
+            color="error"
+            :disabled="selectedDeclinedRows.length === 0 || bulkBusy"
+            size="small"
+            variant="tonal"
+            @click="askBulkDelete('declined')"
+          >
+            Delete selected
+          </v-btn>
+        </div>
         <v-data-table
+          v-model="selectedDeclined"
+          v-model:sort-by="declinedSort"
           :headers="declinedHeaders"
+          item-value="accessRequestId"
           :items="declinedRequests"
           :no-data-text="search ? 'No declined requests match your search' : 'No declined access requests'"
+          show-select
         >
           <template #item.requestedAt="{ item }">
             {{ formatDateTime(item.requestedAt) }}
@@ -160,6 +199,7 @@
               <v-btn
                 :id="item.accessRequestId + '_delete'"
                 color="primary"
+                :disabled="bulkBusy"
                 icon
                 :loading="processingId === item.accessRequestId"
                 size="small"
@@ -175,6 +215,7 @@
       </v-tabs-window-item>
       <v-tabs-window-item value="users">
         <v-data-table
+          v-model:sort-by="userSort"
           :headers="userHeaders"
           item-value="userId"
           :items="visibleUsers"
@@ -265,7 +306,7 @@
 </template>
 
 <script setup lang="ts">
-  import { computed, onMounted, ref, watch } from 'vue'
+  import { computed, onMounted, reactive, ref, watch } from 'vue'
   import type { AccessRequest } from '@/services/models/accessRequest'
   import type { AppUser, AppUserRole } from '@/services/models/appUser'
   import {
@@ -287,8 +328,36 @@
   const feedbackMessage = ref('')
   const feedbackType = ref<'success' | 'error'>('success')
   const redeemUrl = ref<string | null>(null)
-  const search = ref<string | null>('')
+  type Tab = 'pending' | 'approved' | 'declined' | 'users'
+
+  // Each tab keeps its own search: one term carried across tabs read as if the users list were
+  // being searched for access requests.
+  const searches = reactive<Record<Tab, string | null>>({ pending: '', approved: '', declined: '', users: '' })
+  const search = computed({
+    get: () => searches[tab.value as Tab] ?? '',
+    set: (value: string | null) => {
+      searches[tab.value as Tab] = value
+    },
+  })
+  const searchLabel = computed(() => tab.value === 'users'
+    ? 'Search users by name or email'
+    : `Search ${tab.value} requests by name or email`)
+
   const selected = ref<string[]>([])
+  const selectedApproved = ref<string[]>([])
+  const selectedDeclined = ref<string[]>([])
+
+  type SortItem = { key: string, order: 'asc' | 'desc' }
+  const pendingSort = ref<SortItem[]>([{ key: 'requestedAt', order: 'asc' }])
+  const approvedSort = ref<SortItem[]>([{ key: 'processedAt', order: 'desc' }])
+  const declinedSort = ref<SortItem[]>([{ key: 'processedAt', order: 'desc' }])
+  const userSort = ref<SortItem[]>([{ key: 'displayName', order: 'asc' }])
+
+  /** What deleting a record does, shown above each list and again in the confirmation. */
+  const deleteHint = {
+    approved: 'Deleting an approved request removes only the record. Anyone who has already signed in keeps their access (remove them on the Users tab). Someone who has not signed in yet will no longer be let in automatically when they do.',
+    declined: 'Deleting a declined request removes only the record. Declined people can already ask again, so this just tidies the list.',
+  }
   const users = ref<AppUser[]>([])
   const busyUserId = ref<string | null>(null)
   const authStore = useAuthStore()
@@ -305,7 +374,7 @@
   const confirmOpen = ref(false)
   const confirmation = ref<Confirmation | null>(null)
   const confirmBusy = ref(false)
-  const bulkBusy = computed(() => confirmBusy.value && tab.value === 'pending')
+  const bulkBusy = computed(() => confirmBusy.value && tab.value !== 'users')
 
   function ask (c: Confirmation) {
     confirmation.value = c
@@ -328,8 +397,8 @@
     return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
   }
 
-  function matchesSearch (r: { displayName: string, email: string }) {
-    const term = (search.value ?? '').trim().toLowerCase()
+  function matchesSearch (r: { displayName: string, email: string }, rawTerm: string | null) {
+    const term = (rawTerm ?? '').trim().toLowerCase()
     return term === '' || r.displayName.toLowerCase().includes(term) || r.email.toLowerCase().includes(term)
   }
 
@@ -339,10 +408,15 @@
     return (b.processedAt ?? '').localeCompare(a.processedAt ?? '')
   }
 
-  const visible = computed(() => requests.value.filter(matchesSearch))
+  const visible = computed(() => requests.value.filter(r => {
+    const term = searches[r.status as Tab] ?? ''
+    return matchesSearch(r, term)
+  }))
   const pendingRequests = computed(() => visible.value.filter(r => r.status === 'pending'))
   const approvedRequests = computed(() => visible.value.filter(r => r.status === 'approved').sort(byDates))
   const declinedRequests = computed(() => visible.value.filter(r => r.status === 'declined').sort(byDates))
+  const selectedApprovedRows = computed(() => approvedRequests.value.filter(r => selectedApproved.value.includes(r.accessRequestId)))
+  const selectedDeclinedRows = computed(() => declinedRequests.value.filter(r => selectedDeclined.value.includes(r.accessRequestId)))
 
   // Only what is selected and still on screen: a search can hide rows that stay ticked, and
   // a bulk action must never reach someone the admin cannot see.
@@ -350,14 +424,14 @@
 
   const plural = (n: number) => n === 1 ? 'request' : 'requests'
 
-  const visibleUsers = computed(() => users.value.filter(u => matchesSearch(u)))
+  const visibleUsers = computed(() => users.value.filter(u => matchesSearch(u, searches.users)))
 
   const userHeaders = [
-    { title: 'Name', value: 'displayName' },
-    { title: 'Email', value: 'email' },
-    { title: 'Role', value: 'role' },
-    { title: 'Joined', value: 'createdAt' },
-    { title: 'Actions', value: 'actions', sortable: false },
+    { title: 'Name', key: 'displayName', sortable: true },
+    { title: 'Email', key: 'email', sortable: true },
+    { title: 'Role', key: 'role', sortable: true },
+    { title: 'Joined', key: 'createdAt', sortable: true },
+    { title: 'Actions', key: 'actions', sortable: false },
   ]
 
   const roleLabel = (role: AppUserRole) => role === 'diary-admin' ? 'Admin' : 'Contributor'
@@ -365,26 +439,26 @@
   const isSelf = (user: AppUser) => user.userId === authStore.appUser?.userId
 
   const pendingHeaders = [
-    { title: 'Name', value: 'displayName' },
-    { title: 'Email', value: 'email' },
-    { title: 'Requested', value: 'requestedAt' },
-    { title: 'Actions', value: 'actions', sortable: false },
+    { title: 'Name', key: 'displayName', sortable: true },
+    { title: 'Email', key: 'email', sortable: true },
+    { title: 'Requested', key: 'requestedAt', sortable: true },
+    { title: 'Actions', key: 'actions', sortable: false },
   ]
 
   const approvedHeaders = [
-    { title: 'Name', value: 'displayName' },
-    { title: 'Email', value: 'email' },
-    { title: 'Requested', value: 'requestedAt' },
-    { title: 'Approved', value: 'processedAt' },
-    { title: 'Actions', value: 'actions', sortable: false },
+    { title: 'Name', key: 'displayName', sortable: true },
+    { title: 'Email', key: 'email', sortable: true },
+    { title: 'Requested', key: 'requestedAt', sortable: true },
+    { title: 'Approved', key: 'processedAt', sortable: true },
+    { title: 'Actions', key: 'actions', sortable: false },
   ]
 
   const declinedHeaders = [
-    { title: 'Name', value: 'displayName' },
-    { title: 'Email', value: 'email' },
-    { title: 'Requested', value: 'requestedAt' },
-    { title: 'Declined', value: 'processedAt' },
-    { title: 'Actions', value: 'actions', sortable: false },
+    { title: 'Name', key: 'displayName', sortable: true },
+    { title: 'Email', key: 'email', sortable: true },
+    { title: 'Requested', key: 'requestedAt', sortable: true },
+    { title: 'Declined', key: 'processedAt', sortable: true },
+    { title: 'Actions', key: 'actions', sortable: false },
   ]
 
   async function load () {
@@ -393,8 +467,13 @@
       const [loadedRequests, loadedUsers] = await Promise.all([getAllRequests(), getUsers()])
       requests.value = loadedRequests
       users.value = loadedUsers
-      const pendingIds = new Set(requests.value.filter(r => r.status === 'pending').map(r => r.accessRequestId))
+      const idsOf = (status: string) => new Set(requests.value.filter(r => r.status === status).map(r => r.accessRequestId))
+      const pendingIds = idsOf('pending')
+      const approvedIds = idsOf('approved')
+      const declinedIds = idsOf('declined')
       selected.value = selected.value.filter(id => pendingIds.has(id))
+      selectedApproved.value = selectedApproved.value.filter(id => approvedIds.has(id))
+      selectedDeclined.value = selectedDeclined.value.filter(id => declinedIds.has(id))
     } finally {
       loading.value = false
     }
@@ -443,6 +522,38 @@
     } else {
       feedbackType.value = 'error'
       feedbackMessage.value = `${done} ${plural(done)} ${verb}. Could not ${action}: ${failed.map(r => r.displayName).join(', ')}. Please try again.`
+    }
+    await load()
+  }
+
+  function askBulkDelete (status: 'approved' | 'declined') {
+    const targets = [...(status === 'approved' ? selectedApprovedRows.value : selectedDeclinedRows.value)]
+    const n = targets.length
+    ask({
+      title: `Delete ${n} ${status} ${plural(n)}?`,
+      detail: deleteHint[status],
+      confirmLabel: `Delete ${n}`,
+      color: 'error',
+      run: () => runBulkDelete(status, targets),
+    })
+  }
+
+  async function runBulkDelete (status: 'approved' | 'declined', targets: AccessRequest[]) {
+    clearFeedback()
+    const failed: AccessRequest[] = []
+    for (const item of targets) {
+      if (!await deleteRequest(item.accessRequestId)) failed.push(item)
+    }
+    const done = targets.length - failed.length
+    if (status === 'approved') selectedApproved.value = []
+    else selectedDeclined.value = []
+
+    if (failed.length === 0) {
+      feedbackType.value = 'success'
+      feedbackMessage.value = `${done} ${plural(done)} deleted.`
+    } else {
+      feedbackType.value = 'error'
+      feedbackMessage.value = `${done} ${plural(done)} deleted. Could not delete: ${failed.map(r => r.displayName).join(', ')}. Please try again.`
     }
     await load()
   }
