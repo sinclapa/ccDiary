@@ -62,6 +62,17 @@ namespace ccDiaryApi.Services
                 throw new InvalidOperationException("A pending request already exists for this email address.");
             }
 
+            var requestedFrom = InviteRedirect.AllowedOrigin(origin, _configuration);
+            if (requestedFrom == null && !string.IsNullOrWhiteSpace(origin))
+            {
+                // Says why an invitation lands on the configured site rather than the one the
+                // request came from. An origin is a site, not a person; it is capped because
+                // anyone can send one.
+                _logger.LogWarning(
+                    "Access request came from {Origin}, which is not one of this environment's sites; its invitation will land on the configured site.",
+                    origin.Length > 200 ? origin[..200] : origin);
+            }
+
             await UpsertAsync(new AccessRequestDto
             {
                 AccessRequestId = Guid.NewGuid(),
@@ -69,7 +80,7 @@ namespace ccDiaryApi.Services
                 Email = email,
                 Status = RequestStatus.Pending,
                 RequestedAt = DateTime.UtcNow,
-                RequestedFrom = InviteRedirect.AllowedOrigin(origin, _configuration),
+                RequestedFrom = requestedFrom,
             });
         }
 

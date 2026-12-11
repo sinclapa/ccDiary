@@ -46,8 +46,9 @@ namespace ccDiaryApi.Services
             }
 
             // A pull-request preview of a Static Web App is served from the site's own hostname
-            // with "-<environment>" added to its first label, e.g. purple-wave-0565cac03-178.6.
-            // azurestaticapps.net for purple-wave-0565cac03.6.azurestaticapps.net.
+            // with "-<environment>" added to its first label and the region inserted before the
+            // rest: purple-wave-0565cac03-179.westeurope.6.azurestaticapps.net for
+            // purple-wave-0565cac03.6.azurestaticapps.net.
             return allowed.Any(a => IsPreviewOf(requested, a)) ? Format(requested) : null;
         }
 
@@ -122,7 +123,8 @@ namespace ccDiaryApi.Services
                 ? $"{uri.Scheme}://{uri.Host.ToLowerInvariant()}"
                 : $"{uri.Scheme}://{uri.Host.ToLowerInvariant()}:{uri.Port}";
 
-        [GeneratedRegex("^[a-z0-9]+$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
+        // The environment's name, then optionally the region: "179" or "179.westeurope".
+        [GeneratedRegex(@"^[a-z0-9]+(\.[a-z0-9]+)?$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
         private static partial Regex PreviewLabel();
     }
 }

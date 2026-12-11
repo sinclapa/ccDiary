@@ -51,7 +51,7 @@ namespace ccDiaryApiTest.Integration
         }
 
         [TestMethod]
-        [DataRow("https://quiet-site-0123abcd-178.6.azurestaticapps.net", "https://quiet-site-0123abcd-178.6.azurestaticapps.net", DisplayName = "from a preview")]
+        [DataRow("https://quiet-site-0123abcd-178.westeurope.6.azurestaticapps.net", "https://quiet-site-0123abcd-178.westeurope.6.azurestaticapps.net", DisplayName = "from a preview")]
         [DataRow("https://phish.test.example", null, DisplayName = "from someone else's site")]
         public async Task Submit_RecordsTheSiteItCameFromOnlyWhenItIsOurs(string origin, string? expected)
         {

@@ -251,7 +251,30 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
-        [DataRow("https://quiet-site-0123abcd-178.6.azurestaticapps.net", "https://quiet-site-0123abcd-178.6.azurestaticapps.net", DisplayName = "a preview of the site is kept")]
+        public async Task SubmitAsync_FromAForeignSite_SaysSoInTheLog()
+        {
+            var logger = new Mock<ILogger<AccessRequestService>>();
+            var service = new AccessRequestService(
+                _fixture.Tables,
+                new UserService(_fixture.Tables, new ConfigurationBuilder().Build()),
+                CreateMockGraph(),
+                InviteConfig(),
+                logger.Object);
+
+            await service.SubmitAsync("New User", "new@example.com", "https://phish.test.example");
+
+            logger.Verify(
+                l => l.Log(
+                    LogLevel.Warning,
+                    It.IsAny<EventId>(),
+                    It.Is<It.IsAnyType>((v, _) => v.ToString() !.Contains("https://phish.test.example")),
+                    null,
+                    It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+                Times.Once);
+        }
+
+        [TestMethod]
+        [DataRow("https://quiet-site-0123abcd-178.westeurope.6.azurestaticapps.net", "https://quiet-site-0123abcd-178.westeurope.6.azurestaticapps.net", DisplayName = "a preview of the site is kept")]
         [DataRow("https://phish.test.example", null, DisplayName = "someone else's site is not")]
         [DataRow(null, null, DisplayName = "no origin")]
         public async Task SubmitAsync_KeepsTheRequestingSiteOnlyWhenItIsOurs(string? origin, string? expected)
