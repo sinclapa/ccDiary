@@ -90,7 +90,7 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
-        public async Task SendInvitationAsync_OnFailure_LogsTheErrorCodeOnly()
+        public async Task SendInvitationAsync_OnFailure_LogsGraphsReasonWithoutTheAddress()
         {
             var graph = new StubGraphHandler(
                 HttpStatusCode.BadRequest,
@@ -103,7 +103,30 @@ namespace ccDiaryApiTest.v1
 
             var logged = string.Join("\n", logger.Messages);
             StringAssert.Contains(logged, "BadRequest");
+            StringAssert.Contains(logged, "The invited address <address> is invalid.");
             Assert.IsFalse(logged.Contains("invitee@test.example", StringComparison.Ordinal), logged);
+        }
+
+        [TestMethod]
+        [DataRow("https://app.test.example/", "https://app.test.example/", DisplayName = "a public https site")]
+        [DataRow("http://localhost:8080/", "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "local")]
+        [DataRow("https://localhost:8080/", "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "local over https")]
+        [DataRow("https://127.0.0.1/", "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "loopback address")]
+        [DataRow("http://app.test.example/", "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "plain http")]
+        [DataRow(null, "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "none")]
+        [DataRow("not a url", "https://myapps.microsoft.com/?tenantid=t-1", DisplayName = "not a url")]
+        public void GraphRedirect_GivesGraphOnlyAnAddressItAccepts(string? url, string expected)
+        {
+            Assert.AreEqual(expected, GraphService.GraphRedirect(url, "t-1"));
+        }
+
+        [TestMethod]
+        [DataRow(null, null, DisplayName = "no message")]
+        [DataRow("Invalid redirect URL.", "Invalid redirect URL.", DisplayName = "no address")]
+        [DataRow("a.b+c@d.example and 'x@y.z'", "<address> and '<address>'", DisplayName = "addresses")]
+        public void MaskAddresses_ReplacesEveryAddress(string? text, string? expected)
+        {
+            Assert.AreEqual(expected, GraphService.MaskAddresses(text));
         }
 
         [TestMethod]
