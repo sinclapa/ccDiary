@@ -113,6 +113,8 @@ jobs:
           resource-group-name: ${{ vars.RESOURCE_GROUP_NAME }}
           function-app-name: ${{ vars.FUNCTION_APP_NAME }}
           health-url: ${{ vars.FUNCTION_APP_URL }}
+          # The release tag, v1.2.3; the action drops the v, as the package was built as 1.2.3.
+          expected-version: ${{ steps.release.outputs.tag }}
 
       - name: Configure UI (prod)
         uses: ./.github/actions/configure-ui-runtime-config
