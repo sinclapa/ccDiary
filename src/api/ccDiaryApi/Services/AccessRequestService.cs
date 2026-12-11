@@ -20,6 +20,9 @@ namespace ccDiaryApi.Services
     /// </remarks>
     public class AccessRequestService : IAccessRequestService
     {
+        /// <summary>The UI route the invitation email opens (<c>src/ui/src/pages/welcome.vue</c>).</summary>
+        internal const string WelcomePage = "welcome";
+
         private readonly ITableStore _tables;
         private readonly IUserService _userService;
         private readonly IGraphService _graphService;
@@ -136,7 +139,7 @@ namespace ccDiaryApi.Services
             {
                 try
                 {
-                    await _emailService.SendInvitationAsync(request.Email, request.DisplayName, site ?? redeemUrl);
+                    await _emailService.SendInvitationAsync(request.Email, request.DisplayName, EmailLink(site, redeemUrl));
                 }
                 catch (Exception ex)
                 {
@@ -192,7 +195,7 @@ namespace ccDiaryApi.Services
             if (_emailService != null)
             {
                 var site = InviteRedirect.Target(request.RequestedFrom, _configuration);
-                await _emailService.SendInvitationAsync(request.Email, request.DisplayName, site ?? request.InviteRedeemUrl);
+                await _emailService.SendInvitationAsync(request.Email, request.DisplayName, EmailLink(site, request.InviteRedeemUrl));
             }
             else
             {
@@ -223,6 +226,16 @@ namespace ccDiaryApi.Services
 
             return approved.Count;
         }
+
+        /// <summary>
+        /// The site's welcome page, which exists to put one obvious Sign in button in front of the
+        /// invitee; Microsoft's redeem URL when no site is configured.
+        /// </summary>
+        /// <param name="site">The site the invitee asked from, if known.</param>
+        /// <param name="redeemUrl">Microsoft's redeem URL for the invitation.</param>
+        /// <returns>The link for the email's button.</returns>
+        internal static string EmailLink(string? site, string redeemUrl) =>
+            string.IsNullOrEmpty(site) ? redeemUrl : site.TrimEnd('/') + "/" + WelcomePage;
 
         private static string RowKey(Guid requestId) => requestId.ToString("N");
 
