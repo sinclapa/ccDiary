@@ -4,6 +4,7 @@
 
 namespace ccDiaryApi.Services
 {
+    using System.Net;
     using System.Net.Http.Headers;
     using System.Text;
     using System.Text.Json;
@@ -13,6 +14,7 @@ namespace ccDiaryApi.Services
     public class GraphService : IGraphService
     {
         private const string GraphInvitationsEndpoint = "https://graph.microsoft.com/v1.0/invitations";
+        private const string GraphUsersEndpoint = "https://graph.microsoft.com/v1.0/users/";
 
         // Anything shaped like an address. Graph's error messages sometimes quote the invitee's.
         private static readonly Regex EmailAddress = new Regex(
@@ -102,6 +104,75 @@ namespace ccDiaryApi.Services
             return ReadString(body, "inviteRedeemUrl") ?? string.Empty;
         }
 
+        /// <inheritdoc/>
+        public async Task<GuestRemoval> RemoveGuestAsync(string objectId)
+        {
+            var tenantId = _configuration["Graph:TenantId"];
+            var clientId = _configuration["Graph:ClientId"];
+            var clientSecret = _configuration["Graph:ClientSecret"];
+
+            if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
+            {
+                _logger.LogWarning("Graph API not configured — leaving the Entra account in place.");
+                return GuestRemoval.NotConfigured;
+            }
+
+            // Every Entra object id is a GUID. Parsing it also keeps anything else out of the URL.
+            if (!Guid.TryParse(objectId, out var id))
+            {
+                return GuestRemoval.NotFound;
+            }
+
+            try
+            {
+                var token = await AcquireTokenAsync(tenantId, clientId, clientSecret);
+                var client = _httpClientFactory.CreateClient();
+                client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+                var userUrl = GraphUsersEndpoint + id.ToString("D");
+
+                // Look before deleting: the app's Graph permission could delete a member account too,
+                // and only the guests this app invited are its to remove.
+                using var lookup = await client.GetAsync(userUrl + "?$select=userType");
+                var body = await lookup.Content.ReadAsStringAsync();
+                if (lookup.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return GuestRemoval.NotFound;
+                }
+
+                if (!lookup.IsSuccessStatusCode)
+                {
+                    LogGraphFailure("look-up", lookup.StatusCode, body);
+                    return GuestRemoval.Failed;
+                }
+
+                if (!string.Equals(ReadString(body, "userType"), "Guest", StringComparison.Ordinal))
+                {
+                    _logger.LogInformation("Entra account {ObjectId} is a member, not a guest; left in place.", id);
+                    return GuestRemoval.NotGuest;
+                }
+
+                using var delete = await client.DeleteAsync(userUrl);
+                if (delete.StatusCode == HttpStatusCode.NotFound)
+                {
+                    return GuestRemoval.NotFound;
+                }
+
+                if (!delete.IsSuccessStatusCode)
+                {
+                    LogGraphFailure("deletion", delete.StatusCode, await delete.Content.ReadAsStringAsync());
+                    return GuestRemoval.Failed;
+                }
+
+                _logger.LogInformation("Entra guest account {ObjectId} deleted.", id);
+                return GuestRemoval.Removed;
+            }
+            catch (Exception ex) when (ex is MsalException or HttpRequestException or TaskCanceledException)
+            {
+                _logger.LogError(ex, "Entra guest deletion failed for {ObjectId}.", id);
+                return GuestRemoval.Failed;
+            }
+        }
+
         /// <summary>Reads a string at a property path in a JSON document, or null when it is absent or unreadable.</summary>
         /// <param name="json">The JSON text.</param>
         /// <param name="path">The property names to descend through.</param>
@@ -185,6 +256,16 @@ namespace ccDiaryApi.Services
                 .ExecuteAsync();
 
             return result.AccessToken;
+        }
+
+        private void LogGraphFailure(string step, HttpStatusCode status, string body)
+        {
+            _logger.LogError(
+                "Graph guest {Step} failed: {Status} {ErrorCode} {ErrorMessage}",
+                step,
+                status,
+                ReadString(body, "error", "code"),
+                MaskAddresses(ReadString(body, "error", "message")));
         }
     }
 }

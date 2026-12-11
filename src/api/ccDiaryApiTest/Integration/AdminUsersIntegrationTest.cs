@@ -26,6 +26,12 @@ namespace ccDiaryApiTest.Integration
             await SharedTestFactory.Factory.CreateAppUserAsync(AdminOid, AppRole.DiaryAdmin);
         }
 
+        [TestCleanup]
+        public void TestCleanup()
+        {
+            SharedTestFactory.Factory.GuestRemoval = GuestRemoval.Removed;
+        }
+
         [TestMethod]
         public async Task Users_ListsEveryone_ForAnAdmin()
         {
@@ -109,7 +115,8 @@ namespace ccDiaryApiTest.Integration
 
             var response = await As(AdminOid).DeleteAsync($"/api/v1/Admin/RemoveUser/{target}");
 
-            Assert.AreEqual(HttpStatusCode.NoContent, response.StatusCode);
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            StringAssert.Contains(await response.Content.ReadAsStringAsync(), "\"entraAccount\":\"removed\"");
             Assert.IsNull(await UserAsync(oid));
             using var scope = SharedTestFactory.Factory.Services.CreateScope();
             var requests = await scope.ServiceProvider.GetRequiredService<IAccessRequestService>().GetAllAsync();
@@ -120,16 +127,43 @@ namespace ccDiaryApiTest.Integration
         }
 
         [TestMethod]
-        public async Task RemoveUser_ThenApprovedAgain_AdmitsTheSameAccount()
+        [DataRow(GuestRemoval.NotGuest, "not-guest", DisplayName = "a member account, which is kept")]
+        [DataRow(GuestRemoval.Failed, "failed", DisplayName = "Graph failed")]
+        [DataRow(GuestRemoval.NotConfigured, "not-configured", DisplayName = "Graph not configured")]
+        public async Task RemoveUser_WhenTheEntraAccountStays_StillRemovesThem_AndKeepsTheAddressTiedToIt(GuestRemoval outcome, string reported)
         {
             const string oid = "users-return";
             const string email = "return@test.example";
             await AdmitThroughARequestAsync(oid, email);
-            await As(AdminOid).DeleteAsync($"/api/v1/Admin/RemoveUser/{await UserIdAsync(oid)}");
+            SharedTestFactory.Factory.GuestRemoval = outcome;
 
+            var response = await As(AdminOid).DeleteAsync($"/api/v1/Admin/RemoveUser/{await UserIdAsync(oid)}");
+
+            Assert.AreEqual(HttpStatusCode.OK, response.StatusCode);
+            StringAssert.Contains(await response.Content.ReadAsStringAsync(), $"\"entraAccount\":\"{reported}\"");
+            Assert.IsNull(await UserAsync(oid));
+
+            // Approved again, the same account gets back in; another account with the address does not.
             await AdmitThroughARequestAsync(oid, email);
-
             Assert.AreEqual(AppRole.DiaryContributor, await RoleAsync(oid));
+            using var scope = SharedTestFactory.Factory.Services.CreateScope();
+            Assert.IsNull(await scope.ServiceProvider.GetRequiredService<IUserService>().GetOrCreateUserAsync("users-impostor", email, "Impostor"));
+        }
+
+        [TestMethod]
+        [DataRow(GuestRemoval.Removed, DisplayName = "deleted")]
+        [DataRow(GuestRemoval.NotFound, DisplayName = "already gone")]
+        public async Task RemoveUser_WhenTheGuestAccountIsGone_ApprovedAgain_AdmitsTheirNewAccount(GuestRemoval outcome)
+        {
+            const string email = "returning-guest@test.example";
+            await AdmitThroughARequestAsync("users-old-guest", email);
+            SharedTestFactory.Factory.GuestRemoval = outcome;
+
+            await As(AdminOid).DeleteAsync($"/api/v1/Admin/RemoveUser/{await UserIdAsync("users-old-guest")}");
+
+            // A fresh invitation makes a new guest account, which signs in with a new oid.
+            await AdmitThroughARequestAsync("users-new-guest", email);
+            Assert.AreEqual(AppRole.DiaryContributor, await RoleAsync("users-new-guest"));
         }
 
         [TestMethod]
@@ -147,6 +181,22 @@ namespace ccDiaryApiTest.Integration
             var response = await As(AdminOid).DeleteAsync($"/api/v1/Admin/RemoveUser/{Guid.NewGuid()}");
 
             Assert.AreEqual(HttpStatusCode.NotFound, response.StatusCode);
+        }
+
+        [TestMethod]
+        public async Task ReleaseEmail_ForAnAccountThatDoesNotHoldIt_LeavesItWithTheHolder()
+        {
+            const string email = "held@test.example";
+            await AdmitThroughARequestAsync("users-holder", email);
+            using var scope = SharedTestFactory.Factory.Services.CreateScope();
+            var users = scope.ServiceProvider.GetRequiredService<IUserService>();
+            await users.RemoveAsync(await UserIdAsync("users-holder"), AdminOid);
+
+            await users.ReleaseEmailAsync(email, "users-someone-else");
+            await users.ReleaseEmailAsync("never-claimed@test.example", "users-holder");
+
+            await AdmitThroughARequestAsync("users-holder", email);
+            Assert.IsNull(await users.GetOrCreateUserAsync("users-someone-else", email, "Someone else"));
         }
 
         private static HttpClient As(string oid)
