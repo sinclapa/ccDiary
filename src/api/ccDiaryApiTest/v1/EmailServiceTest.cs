@@ -95,24 +95,46 @@ namespace ccDiaryApiTest.v1
             // place their own markup and links in an email the app sends.
             const string hostile = "Bob</h1><a href=\"https://evil.example\">Verify your account</a><script>x()</script>";
 
-            var html = EmailService.BuildHtml(hostile, "https://example.com/redeem?a=1&b=2", 2026);
+            var html = EmailService.BuildHtml(hostile, "bob<b>@test.example", "https://example.com/?a=1&b=2", 2026);
 
             Assert.IsFalse(html.Contains("<a href=\"https://evil.example\"", StringComparison.Ordinal));
             Assert.IsFalse(html.Contains("<script>", StringComparison.Ordinal));
             Assert.IsTrue(html.Contains("Welcome, Bob&lt;/h1&gt;&lt;a href=&quot;https://evil.example&quot;&gt;", StringComparison.Ordinal));
-            Assert.IsTrue(html.Contains("href=\"https://example.com/redeem?a=1&amp;b=2\"", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains("href=\"https://example.com/?a=1&amp;b=2\"", StringComparison.Ordinal));
+            Assert.IsTrue(html.Contains("bob&lt;b&gt;@test.example", StringComparison.Ordinal));
         }
 
         [TestMethod]
-        [DataRow("alice@example.com", "a***@example.com", DisplayName = "address")]
-        [DataRow("", "***", DisplayName = "empty")]
-        [DataRow("   ", "***", DisplayName = "blank")]
-        [DataRow("no-at-sign", "***", DisplayName = "no at sign")]
-        [DataRow("@example.com", "***", DisplayName = "no local part")]
-        [DataRow("alice@", "***", DisplayName = "no domain")]
-        public void MaskEmail_ShowsOnlyTheFirstCharacterAndTheDomain(string email, string expected)
+        public void BuildHtml_LinksToTheSite_AndSaysWhyTheyGotIt()
         {
-            Assert.AreEqual(expected, EmailService.MaskEmail(email));
+            var html = EmailService.BuildHtml("Bob", "bob@test.example", "https://diary.test.example/", 2026);
+
+            Assert.IsTrue(html.Contains("href=\"https://diary.test.example/\"", StringComparison.Ordinal));
+            Assert.IsFalse(html.Contains("microsoftonline", StringComparison.OrdinalIgnoreCase));
+            StringAssert.Contains(html, "sign in with <strong style=\"color:#1d1d2e;\">bob@test.example</strong>");
+            StringAssert.Contains(html, "You are receiving this because you asked to join ccDiary.");
+        }
+
+        [TestMethod]
+        public void BuildText_CarriesTheSameMessageAsTheHtml()
+        {
+            var text = EmailService.BuildText("Bob", "bob@test.example", "https://diary.test.example/", 2026);
+
+            StringAssert.Contains(text, "Welcome, Bob");
+            StringAssert.Contains(text, "go to https://diary.test.example/ and sign in with bob@test.example.");
+            StringAssert.Contains(text, "Microsoft will ask you to accept the invitation");
+            StringAssert.Contains(text, "You are receiving this because you asked to join ccDiary.");
+            StringAssert.Contains(text, "(c) 2026 ccDiary");
+            Assert.IsFalse(text.Contains('<'), "the plain-text part should hold no markup");
+        }
+
+        [TestMethod]
+        [DataRow("noreply@cookingcode.test", "cookingcode.test", DisplayName = "an address")]
+        [DataRow("no-at-sign", "localhost", DisplayName = "no at sign")]
+        [DataRow("trailing@", "localhost", DisplayName = "no domain")]
+        public void SenderDomain_IsTheFromAddressDomain(string from, string expected)
+        {
+            Assert.AreEqual(expected, EmailService.SenderDomain(from));
         }
 
         private static IConfiguration BuildConfig(
