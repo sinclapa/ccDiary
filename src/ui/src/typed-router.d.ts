@@ -38,11 +38,11 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
-    '/admin/': RouteRecordInfo<
-      '/admin/',
-      '/admin',
-      Record<never, never>,
-      Record<never, never>,
+    '/admin/[[tab]]': RouteRecordInfo<
+      '/admin/[[tab]]',
+      '/admin/:tab?',
+      { tab?: ParamValueZeroOrOne<true> },
+      { tab?: ParamValueZeroOrOne<false> },
       | never
     >,
     '/diaries/': RouteRecordInfo<
@@ -62,6 +62,13 @@ declare module 'vue-router/auto-routes' {
     '/register': RouteRecordInfo<
       '/register',
       '/register',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/welcome': RouteRecordInfo<
+      '/welcome',
+      '/welcome',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -87,13 +94,13 @@ declare module 'vue-router/auto-routes' {
       pathParamNames:
         | never
     }
-    'src/pages/admin/index.vue': {
+    'src/pages/admin/[[tab]].vue': {
       routes:
-        | '/admin/'
+        | '/admin/[[tab]]'
       views:
         | never
       pathParamNames:
-        | never
+        | 'tab'
     }
     'src/pages/diaries/index.vue': {
       routes:
@@ -114,6 +121,14 @@ declare module 'vue-router/auto-routes' {
     'src/pages/register.vue': {
       routes:
         | '/register'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'src/pages/welcome.vue': {
+      routes:
+        | '/welcome'
       views:
         | never
       pathParamNames:
