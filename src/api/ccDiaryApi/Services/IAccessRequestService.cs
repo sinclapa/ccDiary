@@ -8,7 +8,7 @@ namespace ccDiaryApi.Services
 
     public interface IAccessRequestService
     {
-        Task SubmitAsync(string displayName, string email);
+        Task SubmitAsync(string displayName, string email, string? origin = null);
 
         Task<IEnumerable<AccessRequestDto>> GetPendingAsync();
 

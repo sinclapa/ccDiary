@@ -37,7 +37,9 @@ namespace ccDiaryApi.Controllers.v1
         {
             try
             {
-                await _accessRequestService.SubmitAsync(body.displayName, body.email);
+                // The browser sets Origin on the site's cross-origin call, so it names the site
+                // the request came from; the service keeps it only if it is one of ours.
+                await _accessRequestService.SubmitAsync(body.displayName, body.email, Request.Headers.Origin.FirstOrDefault());
                 return Created(string.Empty, null);
             }
             catch (InvalidOperationException ex)

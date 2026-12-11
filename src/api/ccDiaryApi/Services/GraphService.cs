@@ -27,12 +27,12 @@ namespace ccDiaryApi.Services
             _logger = logger;
         }
 
-        public async Task<string> SendInvitationAsync(string email, string displayName)
+        public async Task<string> SendInvitationAsync(string email, string displayName, string? redirectUrl)
         {
             var tenantId = _configuration["Graph:TenantId"];
             var clientId = _configuration["Graph:ClientId"];
             var clientSecret = _configuration["Graph:ClientSecret"];
-            var redirectUrl = _configuration["Graph:InviteRedirectUrl"];
+            redirectUrl ??= _configuration[InviteRedirect.UrlSetting];
 
             if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
             {
