@@ -19,11 +19,13 @@ namespace ccDiaryApi.Controllers.v1
     {
         private readonly IAccessRequestService _accessRequestService;
         private readonly IUserService _userService;
+        private readonly IGraphService _graphService;
 
-        public AdminController(IAccessRequestService accessRequestService, IUserService userService)
+        public AdminController(IAccessRequestService accessRequestService, IUserService userService, IGraphService graphService)
         {
             _accessRequestService = accessRequestService;
             _userService = userService;
+            _graphService = graphService;
         }
 
         [HttpGet]
@@ -81,7 +83,18 @@ namespace ccDiaryApi.Controllers.v1
             // them again the next time they sign in.
             await _accessRequestService.RevokeApprovalsAsync(user.Email, adminOid);
             await _userService.RemoveAsync(userId, adminOid);
-            return NoContent();
+
+            // Then their guest account in Entra. A failure there does not undo the removal: they
+            // have already lost access, and the page tells the admin the account is still there.
+            var entraAccount = await _graphService.RemoveGuestAsync(user.EntraObjectId);
+            if (entraAccount is GuestRemoval.Removed or GuestRemoval.NotFound)
+            {
+                // The account is gone, so if they are approved again they will sign in with a new
+                // one; the address must not stay tied to the old.
+                await _userService.ReleaseEmailAsync(user.Email, user.EntraObjectId);
+            }
+
+            return Ok(new RemoveUserResult(entraAccount));
         }
 
         [HttpGet]
@@ -175,5 +188,9 @@ namespace ccDiaryApi.Controllers.v1
         /// <summary>The role to give a user.</summary>
         /// <param name="role">The new role; kebab-case on the wire, e.g. <c>diary-admin</c>.</param>
         public record SetRoleBody([System.ComponentModel.DataAnnotations.Required] AppRole? role);
+
+        /// <summary>The outcome of removing a user.</summary>
+        /// <param name="entraAccount">What became of their Entra account; kebab-case on the wire, e.g. <c>not-guest</c>.</param>
+        public record RemoveUserResult(GuestRemoval entraAccount);
     }
 }

@@ -68,7 +68,21 @@ export async function setUserRole (userId: string, role: AppUserRole): Promise<U
   return userChangeResult(response)
 }
 
-export async function removeUser (userId: string): Promise<UserChangeResult> {
+/** What became of a removed user's Entra account (the API's GuestRemoval). */
+export type EntraAccountOutcome = 'removed' | 'not-found' | 'not-guest' | 'not-configured' | 'failed'
+
+export interface RemoveUserResult extends UserChangeResult {
+  /** Null when the removal was refused, or the API did not say. */
+  entraAccount: EntraAccountOutcome | null
+}
+
+export async function removeUser (userId: string): Promise<RemoveUserResult> {
   const response = await apiFetch(apiUrl(`v1/Admin/RemoveUser/${userId}`), { method: 'DELETE' })
-  return userChangeResult(response)
+  if (!response.ok) return { ...await userChangeResult(response), entraAccount: null }
+  try {
+    const data = await response.json() as { entraAccount?: EntraAccountOutcome }
+    return { ok: true, message: null, entraAccount: data.entraAccount ?? null }
+  } catch {
+    return { ok: true, message: null, entraAccount: null }
+  }
 }

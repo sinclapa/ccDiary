@@ -232,7 +232,7 @@ namespace ccDiaryApiTest.v1
         public async Task Approve_WithNoOidClaim_ReturnsUnauthorized()
         {
             var mock = new Mock<IAccessRequestService>();
-            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object);
+            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object, new Mock<IGraphService>().Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -250,7 +250,7 @@ namespace ccDiaryApiTest.v1
         public async Task Decline_WithNoOidClaim_ReturnsUnauthorized()
         {
             var mock = new Mock<IAccessRequestService>();
-            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object);
+            var controller = new AdminController(mock.Object, new Mock<IUserService>().Object, new Mock<IGraphService>().Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext
@@ -268,7 +268,7 @@ namespace ccDiaryApiTest.v1
         public async Task UserChanges_WithNoOidClaim_ReturnUnauthorized()
         {
             var users = new Mock<IUserService>();
-            var controller = new AdminController(new Mock<IAccessRequestService>().Object, users.Object);
+            var controller = new AdminController(new Mock<IAccessRequestService>().Object, users.Object, new Mock<IGraphService>().Object);
             controller.ControllerContext = new ControllerContext
             {
                 HttpContext = new DefaultHttpContext

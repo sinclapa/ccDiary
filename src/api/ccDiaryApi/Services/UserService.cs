@@ -181,7 +181,29 @@ namespace ccDiaryApi.Services
 
             // The email claim stays: it still ties the address to this account, so if they are
             // approved again it is this account that gets back in, not another with the address.
+            // ReleaseEmailAsync lets it go once the account itself has been deleted from Entra.
             await _tables.AppUsers.DeleteEntityAsync(StorageKeys.UserPartition, StorageKeys.SanitiseKey(user.EntraObjectId));
+        }
+
+        /// <inheritdoc/>
+        public async Task ReleaseEmailAsync(string email, string oid)
+        {
+            var key = StorageKeys.EmailClaimKey(email);
+            var claim = await TableJson.GetIfExistsAsync(_tables.AppUsers, StorageKeys.EmailClaimPartition, key);
+            if (claim == null || !string.Equals(claim.GetString("Oid"), oid, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            try
+            {
+                // Only the claim as read: if another account took the address meanwhile, it stays theirs.
+                await _tables.AppUsers.DeleteEntityAsync(StorageKeys.EmailClaimPartition, key, claim.ETag);
+            }
+            catch (RequestFailedException ex) when (ex.Status is (int)HttpStatusCode.NotFound or (int)HttpStatusCode.PreconditionFailed)
+            {
+                // Already gone, or no longer this account's.
+            }
         }
 
         /// <summary>

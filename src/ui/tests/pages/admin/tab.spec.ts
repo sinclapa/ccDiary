@@ -74,7 +74,7 @@ describe('admin/[[tab]].vue', () => {
     vi.mocked(resendInvitation).mockResolvedValue({ ok: true, redeemUrl: null })
     vi.mocked(getUsers).mockResolvedValue([])
     vi.mocked(setUserRole).mockResolvedValue({ ok: true, message: null })
-    vi.mocked(removeUser).mockResolvedValue({ ok: true, message: null })
+    vi.mocked(removeUser).mockResolvedValue({ ok: true, message: null, entraAccount: 'removed' })
     wrapper = mountPage()
   })
 
@@ -779,18 +779,35 @@ describe('admin/[[tab]].vue', () => {
       const dialog = document.querySelector('#confirm-dialog')?.textContent
       expect(dialog).toContain('Remove Jane Writer?')
       expect(dialog).toContain('Their diaries stay.')
+      expect(dialog).toContain('their guest account is deleted from Entra')
 
       await confirm()
 
       expect(removeUser).toHaveBeenCalledWith('u-jane')
-      expect(wrapper.text()).toContain('Jane Writer has been removed.')
+      expect(wrapper.text()).toContain('Jane Writer has been removed, and their guest account deleted from Entra.')
+    })
+
+    it.each([
+      ['not-guest', 'Jane Writer has been removed. Their Entra account belongs to the directory rather than being a guest, so it was kept.', 'success'],
+      ['failed', 'Jane Writer has been removed, but their guest account could not be deleted from Entra. Delete it in the Entra admin centre.', 'warning'],
+      ['not-found', 'Jane Writer has been removed.', 'success'],
+      ['not-configured', 'Jane Writer has been removed.', 'success'],
+      [null, 'Jane Writer has been removed.', 'success'],
+    ] as const)('says what became of the Entra account when it was %s', async (entraAccount, expected, type) => {
+      vi.mocked(removeUser).mockResolvedValue({ ok: true, message: null, entraAccount })
+      await openUsers()
+      await wrapper.find('#u-jane_remove').trigger('click')
+      await flushPromises()
+      await confirm()
+      expect(wrapper.text()).toContain(expected)
+      expect(wrapper.find(`.v-alert.text-${type}, .v-alert.bg-${type}`).exists()).toBe(true)
     })
 
     it.each([
       ['the API\'s reason', 'You cannot remove yourself.', 'You cannot remove yourself.'],
       ['a general message', null, 'Failed to remove the user. Please try again.'],
     ])('shows %s when removal fails', async (_what, message, expected) => {
-      vi.mocked(removeUser).mockResolvedValue({ ok: false, message })
+      vi.mocked(removeUser).mockResolvedValue({ ok: false, message, entraAccount: null })
       await openUsers()
       await wrapper.find('#u-jane_remove').trigger('click')
       await flushPromises()
