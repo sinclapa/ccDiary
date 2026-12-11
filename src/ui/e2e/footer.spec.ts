@@ -24,10 +24,10 @@ test.describe('App Footer', () => {
     expect(versionText).toMatch(/^\d+\.\d+\.\d+/)
   })
 
-  test('GitHub social link is present', async ({ page }) => {
-    const githubLink = page.locator('footer a[href*="github.com/sinclapa/ccDiary"]')
-    await expect(githubLink).toBeVisible({ timeout: 10000 })
-    await expect(githubLink).toHaveAttribute('target', '_blank')
+  test('GitHub link is not shown to a signed-out visitor', async ({ page }) => {
+    // Admins only: wait for the footer before checking it is absent, or the check passes early.
+    await expect(page.locator('footer a[href="https://cookingcode.com"]')).toBeVisible({ timeout: 10000 })
+    await expect(page.locator('footer a[href*="github.com/sinclapa/ccDiary"]')).toHaveCount(0)
   })
 
   test('shows cookie preferences button', async ({ page }) => {
