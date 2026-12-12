@@ -116,6 +116,20 @@ namespace ccDiaryApiTest.v1
         }
 
         [TestMethod]
+        public void BuildHtml_DrawsTheButtonForOutlookToo()
+        {
+            // Desktop Outlook ignores a link's padding, so the button there is a VML shape that
+            // other clients skip; both must lead to the site.
+            var html = EmailService.BuildHtml("Bob", "bob@test.example", "https://diary.test.example/", 2026);
+
+            StringAssert.Contains(html, "<!--[if mso]>");
+            StringAssert.Contains(html, "<v:roundrect xmlns:v=\"urn:schemas-microsoft-com:vml\"");
+            StringAssert.Contains(html, "href=\"https://diary.test.example/\" style=\"height:46px;");
+            StringAssert.Contains(html, "<!--[if !mso]><!-->");
+            Assert.AreEqual(3, html.Split("href=\"https://diary.test.example/\"").Length - 1, "the VML button, the button and the fallback link");
+        }
+
+        [TestMethod]
         public void BuildText_CarriesTheSameMessageAsTheHtml()
         {
             var text = EmailService.BuildText("Bob", "bob@test.example", "https://diary.test.example/", 2026);

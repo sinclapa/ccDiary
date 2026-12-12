@@ -135,14 +135,24 @@ namespace ccDiaryApi.Services
                                 The first time you sign in, Microsoft will ask you to accept the invitation to ccDiary. That is expected.
                               </p>
 
-                              <!-- CTA Button -->
-                              <table cellpadding="0" cellspacing="0">
+                              <!-- CTA Button. Desktop Outlook lays mail out with Word, which ignores
+                                   padding and rounded corners on a link and shrank the button to a
+                                   flat box around its text; it draws the VML shape instead. -->
+                              <table cellpadding="0" cellspacing="0" role="presentation">
                                 <tr>
-                                  <td style="background-color:#e05520;border-radius:6px;">
+                                  <td align="center" bgcolor="#e05520" style="background-color:#e05520;border-radius:6px;">
+                                    <!--[if mso]>
+                                    <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" href="{signInUrl}" style="height:46px;v-text-anchor:middle;width:176px;" arcsize="13%" stroke="f" fillcolor="#e05520">
+                                      <w:anchorlock/>
+                                      <center style="color:#ffffff;font-family:'Segoe UI',Arial,sans-serif;font-size:15px;font-weight:600;">Open ccDiary</center>
+                                    </v:roundrect>
+                                    <![endif]-->
+                                    <!--[if !mso]><!-->
                                     <a href="{signInUrl}"
-                                       style="display:inline-block;padding:13px 28px;color:#ffffff;font-size:15px;font-weight:600;text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;letter-spacing:0.1px;">
+                                       style="display:inline-block;padding:13px 28px;border-radius:6px;color:#ffffff;font-size:15px;font-weight:600;line-height:20px;text-decoration:none;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;letter-spacing:0.1px;">
                                       Open ccDiary
                                     </a>
+                                    <!--<![endif]-->
                                   </td>
                                 </tr>
                               </table>
